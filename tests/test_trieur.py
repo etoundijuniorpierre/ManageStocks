@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -24,7 +25,7 @@ try:
     import verite                                       # liste personnelle, non publiée
 except ImportError:
     verite = None
-from trieur import analyse, disques, en_ligne, execution, genres, lecture, modeles, nommage, pont, regles, session, titres
+from trieur import analyse, disques, en_ligne, execution, fenetre, genres, installation, lecture, modeles, natif, nommage, pont, regles, session, titres
 from trieur.memoire import Memoire
 
 MKV = b"\x1a\x45\xdf\xa3"
@@ -738,6 +739,106 @@ class Saisons(Disque):
         r = p.nommer(g, "nom", "Kimetsu no Yaiba")
         self.assertEqual((r["prets"], r["doublons"]), (3, 0))
         self.assertEqual(sorted(e.dest.rpartition("\\")[2] for e in p.s.a.elements), ["Kimetsu no Yaiba - S01E01.mkv", "Kimetsu no Yaiba - S03E01.mkv", "Kimetsu no Yaiba - S03E02.mkv"])
+
+
+class Installation(unittest.TestCase):
+    """WebView2 absent : tout est simulé, rien n'est téléchargé ni installé."""
+
+    def setUp(self):
+        self.present, self.lances, self.contenu = False, [], b"MZ"
+        self.editeur, self.reussit = installation.EDITEUR, True
+        for m, nom, f in ((fenetre, "moteur_present", lambda: self.present), (fenetre, "https", self.recevoir), (installation, "_executer", self.executer), (installation, "signataire", lambda p, h=None: self.editeur),
+                          (installation.time, "sleep", lambda s: None)):
+            p = mock.patch.object(m, nom, f)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def recevoir(self, hote, chemin, maxi):
+        self.assertEqual(hote, "go.microsoft.com")
+        if isinstance(self.contenu, Exception):
+            raise self.contenu
+        return self.contenu
+
+    def executer(self, chemin, options):
+        with open(chemin, "rb") as f:
+            self.lances.append((f.read(), options))
+        with self.assertRaises(OSError):                 # personne ne peut le remplacer après la vérification
+            open(chemin, "wb")
+        self.chemin, self.present = chemin, self.reussit
+        return 0 if self.reussit else 0x80072EE7
+
+    def test_installe(self):
+        etapes = []
+        installation.installer(etapes.append)
+        self.assertEqual(self.lances, [(b"MZ", "/silent /install")])
+        self.assertEqual(len(etapes), 2)
+        self.assertFalse(os.path.exists(os.path.dirname(self.chemin)))
+
+    def test_deja_la(self):
+        self.present = True
+        with mock.patch.object(installation, "_boite", side_effect=AssertionError):
+            self.assertTrue(installation.preparer())
+
+    def test_refus(self):
+        """Pas de connexion, mauvaise signature, installation interrompue : une phrase claire, et rien d'exécuté à tort."""
+        for attribut, valeur, mot, lances in (("contenu", OSError(12007, "x"), "Internet", 0), ("editeur", None, "pas signé", 0), ("editeur", "Autre SARL", "pas signé", 0), ("reussit", False, "0x80072ee7", 1)):
+            with self.subTest(valeur=valeur), mock.patch.object(self, attribut, valeur):
+                self.lances.clear()
+                with self.assertRaisesRegex(installation.Echec, mot):
+                    installation.installer()
+                self.assertEqual(len(self.lances), lances)
+
+    def test_annuler_pendant_le_telechargement(self):
+        installation.installer(arret=lambda: True)
+        self.assertEqual(self.lances, [])
+
+    def test_reessayer(self):
+        """Première tentative sans connexion, puis « Réessayer »."""
+        self.contenu, vues = OSError(12007, "x"), []
+
+        def boite(phrase, texte, boutons, etape=None):
+            vues.append(phrase)
+            if etape:
+                while etape() is not None:
+                    pass
+                return installation.FERMER
+            self.contenu = b"MZ"
+            return installation.REESSAYER
+        with mock.patch.object(installation, "_boite", boite):
+            self.assertTrue(installation.preparer())
+        self.assertEqual(len(vues), 3)
+
+
+class FichiersDuProgramme(unittest.TestCase):
+    def test_verifier(self):
+        natif.verifier()
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(natif, "DONNEES", Path(d)), self.assertRaisesRegex(natif.ErreurNoyau, "titres.xz"):
+                natif.verifier()
+            with mock.patch.object(natif, "_dll", None), mock.patch.object(natif, "ICI", Path(d)):
+                with self.assertRaisesRegex(natif.ErreurNoyau, "calcul.dll"):
+                    natif.verifier()
+                (Path(d) / "calcul.dll").write_bytes(b"MZ")
+                with self.assertRaisesRegex(natif.ErreurNoyau, "calcul.dll"):
+                    natif.verifier()
+
+
+class Signature(unittest.TestCase):
+    def test_non_signe(self):
+        self.assertIsNone(installation.signataire(ICI.parent / "trieur" / "calcul.dll"))
+
+    def test_modifie(self):
+        """Un vrai programme signé par Microsoft, puis le même avec un octet changé."""
+        p = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft" / "EdgeUpdate" / "MicrosoftEdgeUpdate.exe"
+        if not p.exists():
+            self.skipTest("pas de programme signé à disposition")
+        self.assertEqual(installation.signataire(p), installation.EDITEUR)
+        b = bytearray(p.read_bytes())
+        b[len(b) // 3] ^= 1
+        with tempfile.TemporaryDirectory() as d:
+            q = Path(d) / "x.exe"
+            q.write_bytes(b)
+            self.assertIsNone(installation.signataire(q))
 
 
 class LePont(Disque):

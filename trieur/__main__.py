@@ -15,7 +15,14 @@ def principal():
     p.add_argument("--annuler", metavar="TRI", help="annule un tri (« dernier » pour le plus récent)")
     o = p.parse_args()
     if not o.dossiers and not o.annuler:
-        from .interface import lancer
+        try:
+            from .interface import lancer
+            from .natif import verifier
+            verifier()
+        except (ImportError, OSError, RuntimeError) as e:              # sans console, l'erreur ne se verrait pas
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, f"Un fichier de Trieur manque ou a été bloqué, peut-être par l'antivirus.\n\nDécompressez à nouveau toute l'archive, puis ouvrez Trieur.exe.\n\n({e})", "Trieur", 0x30)
+            return 1
         return lancer()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")

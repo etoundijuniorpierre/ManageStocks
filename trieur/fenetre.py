@@ -1,6 +1,6 @@
 """La fenêtre : une vraie fenêtre Windows qui affiche une page locale avec WebView2.
 
-WebView2 (le moteur d'Edge) fait partie de Windows : rien à installer, rien à télécharger.
+WebView2 (le moteur d'Edge) fait partie de Windows 11 ; s'il manque, installation.py s'en occupe.
 La page et le programme se parlent par messages : aucun port réseau n'est ouvert. Tout
 passe par les fonctions de Windows, appelées avec ctypes ; les numéros de méthodes ci-dessous
 sont ceux des interfaces publiques de WebView2 (WebView2.h).
@@ -105,6 +105,13 @@ def _moteur():
         except (OSError, AttributeError):
             continue
     raise SansWebView2("Cette application utilise WebView2, le composant d'affichage de Microsoft Edge, absent de cet ordinateur. Installez « WebView2 Runtime » depuis le site de Microsoft, puis relancez.")
+
+
+def moteur_present():
+    try:
+        return bool(_moteur())
+    except SansWebView2:
+        return False
 
 
 def sombre():
@@ -368,7 +375,7 @@ def seul(donnees):
     if C.get_last_error() != 183:
         return True
     u.FindWindowW.argtypes, u.FindWindowW.restype = [W.LPCWSTR, W.LPCWSTR], W.HWND
-    h = u.FindWindowW("TrieurFenetre", None)
+    h = u.FindWindowW("TrieurFenetre", None) or u.FindWindowW("#32770", "Trieur")      # ou la fenêtre d'installation
     if h:
         if u.IsIconic(W.HWND(h)):
             u.ShowWindow(W.HWND(h), 9)

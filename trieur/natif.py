@@ -18,7 +18,7 @@ def dll():
     if _dll is None:
         chemin = ICI / "calcul.dll"
         if not chemin.exists():
-            raise ErreurNoyau("calcul.dll est absent : lancez noyau\\compiler.bat.")
+            raise ErreurNoyau("fichier absent : calcul.dll")
         d = C.CDLL(str(chemin))
         d.tv_liberer.argtypes, d.tv_liberer.restype = [C.c_void_p], None
         for nom, args in {"tv_parcourir": [C.c_char_p], "tv_lire": [C.c_char_p], "tv_chercher": [C.c_char_p, C.c_int],
@@ -31,6 +31,17 @@ def dll():
         d.tv_titres.argtypes, d.tv_titres.restype = [C.c_char_p], C.c_int
         _dll = d
     return _dll
+
+
+def verifier():
+    """À l'ouverture : lève ErreurNoyau si un fichier du programme manque ou ne s'ouvre pas."""
+    absents = [n for n in ("lecteur.bin", "titres.xz", "arbitre.json", "page.html") if not (DONNEES / n).exists()]
+    if absents:
+        raise ErreurNoyau("fichiers absents : " + ", ".join(absents))
+    try:
+        dll()
+    except (OSError, AttributeError) as e:
+        raise ErreurNoyau(f"calcul.dll ne s'ouvre pas : {e}") from None
 
 
 def _octets(t):

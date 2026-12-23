@@ -1,6 +1,6 @@
 # Trieur
 
-Range et renomme les fichiers d'un ou de plusieurs disques, avec une petite IA qui tourne sur l'ordinateur. Rien n'est envoyé sur Internet.
+Range et renomme les fichiers d'un ou de plusieurs disques, avec une petite IA qui tourne sur l'ordinateur. Vos fichiers et leurs noms ne sont jamais envoyés sur Internet, sauf un titre que vous cherchez vous-même avec « Chercher sur Internet ».
 
 ## Ouvrir l'application
 
@@ -8,7 +8,8 @@ Le dossier `livrable\Trieur` contient `Trieur.exe`. Il suffit de double-cliquer 
 Ce dossier n'est pas dans le dépôt Git. Pour le fabriquer : `python outils\construire_application.py` (Windows, Python 3.13 et g++).
 Pour l'utiliser ailleurs, copiez **tout** le dossier `Trieur` (ou décompressez `Trieur.zip`).
 
-- Il faut Windows 10 ou 11, avec WebView2 (déjà présent dans Windows 11).
+- Il faut Windows 10 ou 11, en 64 bits. Tout le reste est dans le dossier, sauf WebView2, le composant de Microsoft qui affiche la fenêtre.
+- WebView2 est déjà dans Windows 11 et dans presque tous les Windows 10. **S'il manque, Trieur l'installe tout seul** à la première ouverture : il télécharge l'installateur sur le site de Microsoft, vérifie sa signature et le lance. Il faut Internet cette fois-là, et quelques minutes.
 - La première ouverture peut prendre jusqu'à une minute : l'antivirus examine un programme qu'il ne connaît pas. Ensuite, deux à trois secondes.
 - Le programme n'est pas signé. Sur un autre ordinateur, Windows peut afficher un avertissement.
 

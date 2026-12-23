@@ -5,7 +5,7 @@ import queue
 import threading
 import traceback
 
-from . import fenetre
+from . import fenetre, installation
 from .memoire import dossier
 from .natif import DONNEES
 from .pont import Demande, Pont
@@ -74,6 +74,7 @@ def lancer():
     if not fenetre.seul(dossier()):
         return
     try:
-        Application().ouvrir()
+        if installation.preparer():
+            Application().ouvrir()
     except (fenetre.SansWebView2, OSError) as e:
         fenetre.message(str(e))
