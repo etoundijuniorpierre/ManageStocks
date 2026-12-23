@@ -262,7 +262,14 @@ def _doublon(base, a, b):
     """Deux entrées de la base qui décrivent la même œuvre (même nom, même époque)."""
     if a == b:
         return True
-    x, y = base.series[a], base.series[b]
+    k = (a, b) if a < b else (b, a)
+    r = base.doublons.get(k)
+    if r is None:
+        r = base.doublons[k] = _meme_entree(base.series[a], base.series[b])
+    return r
+
+
+def _meme_entree(x, y):
     if (x.genre == "F") != (y.genre == "F") or (x.genre == "O") != (y.genre == "O"):
         return False
     ax, ay = x.annees(), y.annees()

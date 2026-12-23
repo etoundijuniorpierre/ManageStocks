@@ -48,6 +48,10 @@ class Session:
         self.a = analyse.analyser(self._inv[0], self.base, self.mem, None, self._inv[1], self.regarder, suivi, self.accepte, self.versions, self.espaces, self.exclus)
         return self.a
 
+    def replacer(self):
+        """Après un choix de versions : seul le plan change, la réponse est immédiate."""
+        return analyse.replacer(self.a, self.base, self.mem, self.regarder, self.versions)
+
     # -- décisions
     def accepter(self, els):
         self.accepte |= {e.cle for e in els if e.dest}

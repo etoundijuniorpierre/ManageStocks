@@ -85,7 +85,7 @@ background:repeating-linear-gradient(to bottom,transparent 0 var(--h),var(--plan
 .fichier div{min-width:0;overflow-wrap:anywhere}.fichier .av{color:var(--doux);font-size:13px}.fichier .ap{font-weight:600}.fichier .no{font-size:12.5px;color:var(--doux)}
 .versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:12px}
 .version{border-radius:11px;box-shadow:inset 0 0 0 1px var(--trait);padding:12px 14px;display:grid;gap:6px;align-content:space-between}.version.top{box-shadow:inset 0 0 0 2px var(--vert)}
-.version p{overflow-wrap:anywhere}.sceau{color:var(--vert);font-weight:600;font-size:12.5px}
+.version p{overflow-wrap:anywhere}.sceau{color:var(--vert);font-weight:600;font-size:12.5px}.abime{color:var(--corail);font-weight:600}
 .choix{display:grid;gap:6px}.choix label{display:flex;gap:10px;align-items:flex-start}.choix input{margin-top:4px;accent-color:var(--bleu)}
 details{background:var(--carte);border-radius:12px;box-shadow:var(--ombre)}details+details{margin-top:10px}
 summary{padding:13px 18px;cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none;border-radius:12px}summary::before{content:"";width:7px;height:7px;border:solid var(--doux);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}details[open] summary::before{transform:rotate(45deg)}
@@ -167,10 +167,11 @@ function panneau(titre,corps,boutons=[["Fermer"]],{cote,large,sous}={}){
   document.body.append(d);d.showModal();(d.querySelector(".corps input[type=text]")||d.querySelector(".pied .p")||d.querySelector(".pied button"))?.focus();return d}
 // ---------- accueil ----------
 async function accueil(){E=await appel("etat");ecran("accueil");dessiner()}
+let choix=false;
 function dessiner(){
   const a=E.dossiers.map(d=>d.chemin.toLowerCase());
-  const mettre=l=>faire(async()=>{E.dossiers=await appel("dossiers",l);dessiner()});
-  const ch=E.dossiers.map(d=>d.chemin),choisir=()=>faire(async()=>{const p=await appel("choisir_dossier");if(p)await mettre([...ch,p])});
+  const mettre=(l,p="")=>faire(async()=>{const hors=E.dossiers.filter(d=>p&&d.chemin!==p&&(p+"\\").toLowerCase().startsWith(d.chemin.replace(/\\?$/,"\\").toLowerCase()));E.dossiers=await appel("dossiers",l,p);dessiner();if(hors.length)dire(`Seul ce dossier sera analysé : il remplace « ${hors[0].chemin} ».`)});
+  const ch=E.dossiers.map(d=>d.chemin),choisir=()=>faire(async()=>{if(choix)return;choix=true;const attente=setTimeout(()=>dire("Windows ouvre la fenêtre de choix. Cela peut prendre quelques secondes."),700);let p;try{p=await appel("choisir_dossier")}finally{choix=false;clearTimeout(attente)}if(p)await mettre(ch,p)});
   vider($("disques"),E.disques.map(d=>{const mis=a.includes(d.racine.toLowerCase());
     return h("button",{class:"disque","aria-pressed":d.systeme?null:String(mis),onclick:()=>d.systeme?choisir():mettre(mis?ch.filter(x=>x.toLowerCase()!==d.racine.toLowerCase()):[...ch,d.racine])},
       h("strong",{},d.nom+" ("+d.racine.slice(0,2)+")"),h("span",{class:"doux petit"},d.systeme?"Disque de Windows : choisissez un dossier dedans":d.libre+" libres"),h("span",{class:"jauge"+(d.part>.92?" plein":"")},h("i",{style:`width:${Math.round(d.part*100)}%`})))}),
@@ -228,10 +229,10 @@ async doublons(c){
   const l=await appel("doublons");const lire=()=>c.querySelector("input[name=autres]:checked").value;
   const opt=(v,t,a,k)=>h("label",{},h("input",{type:"radio",name:"autres",value:v,checked:k}),h("span",{},h("b",{},t),h("br"),h("span",{class:"doux petit"},a)));
   const choisi=c.querySelector("input[name=autres]:checked")?.value||"ecarter";
-  vider(c,h("div",{class:"pile"},h("div",{class:"carte pile"},h("div",{},h("h2",{},"Que faire des versions en trop ?"),h("p",{class:"doux"},"Rien n'est supprimé.")),
+  vider(c,h("div",{class:"pile"},h("div",{class:"carte pile"},h("div",{},h("h2",{},"Que faire des versions en trop ?"),h("p",{class:"doux"},"Rien n'est supprimé. La version conseillée est celle qui a plusieurs langues audio, puis la meilleure définition, puis la plus lourde.")),
     h("div",{class:"choix"},opt("ecarter","Les mettre de côté","Dans un dossier « _Doublons », sur le même disque.",choisi==="ecarter"),opt("etiquette","Garder toutes les versions","Chacune porte son équipe et sa qualité. Utile pour une VF et une VOSTFR.",choisi==="etiquette"),opt("laisser","Les laisser où elles sont","Seule la version choisie est rangée.",choisi==="laisser")),
     h("div",{},h("button",{class:"b p",onclick:()=>agir("versions",null,null,lire())},`Garder la meilleure version partout (${nb(l.total)})`))),
-    l.groupes.map(g=>h("article",{class:"carte"},h("h3",{},g.titre),h("div",{class:"versions"},g.versions.map((v,i)=>h("div",{class:"version"+(i?"":" top")},h("div",{},i?null:h("p",{class:"sceau"},"Version conseillée"),h("p",{},h("b",{},[v.resolution,v.equipe,v.taille].filter(Boolean).join(", "))),h("p",{class:"petit"},v.nom),h("p",{class:"doux petit"},v.dossier+(v.identique?" (copie identique)":""))),h("div",{},h("button",{class:"b",onclick:()=>agir("versions",g.cle,v.i,lire())},"Garder celle-ci"))))))),
+    l.groupes.map(g=>h("article",{class:"carte"},h("h3",{},g.titre),h("div",{class:"versions"},g.versions.map((v,i)=>h("div",{class:"version"+(i?"":" top")},h("div",{},i?null:h("p",{class:"sceau"},"Version conseillée"),h("p",{},h("b",{},[v.resolution,v.equipe,v.taille].filter(Boolean).join(", "))),v.voix?h("p",{},"Audio : "+v.voix):null,v.abime?h("p",{class:"abime"},"Fichier vide au début : téléchargement sans doute incomplet."):null,h("p",{class:"petit"},v.nom),h("p",{class:"doux petit"},v.dossier+(v.identique?" (copie identique)":""))),h("div",{},h("button",{class:"b",onclick:()=>agir("versions",g.cle,v.i,lire())},"Garder celle-ci"))))))),
     l.total>l.groupes.length?h("p",{class:"doux"},`Et ${nb(l.total-l.groupes.length)} autres, affichés au fur et à mesure.`):null))},
 async laisses(c){
   const l=await appel("laisses");
@@ -289,7 +290,7 @@ $("m-reglages").onclick=()=>faire(async()=>{const r=await appel("reglages"),la=h
   const co={},c=(k,t)=>h("label",{},co[k]=h("input",{type:"checkbox",checked:r[k]}),h("span",{},t));
   panneau("Réglages",[h("label",{class:"champ"},h("span",{},"Langue des titres"),la),h("label",{class:"champ"},h("span",{},"Séries éparpillées sur plusieurs disques"),di),r.modeles.slice(0,3).map(champ),
     h("details",{style:"box-shadow:inset 0 0 0 1px var(--trait)"},h("summary",{},"Noms des autres fichiers"),h("div",{class:"pile"},r.modeles.slice(3).map(champ))),
-    h("div",{class:"choix"},c("categories","Garder les dossiers de catégorie déjà présents, comme « Animés » ou « Séries »"),c("langue_sous_titre","Toujours écrire la langue dans le nom des sous-titres"),c("vides","Retirer les dossiers devenus vides")),r.exe?h("div",{},h("button",{class:"b",onclick:()=>faire(async()=>{await appel("raccourci");dire("Raccourci posé sur le Bureau.")})},"Mettre un raccourci sur le Bureau")):null].filter(Boolean),
+    h("div",{class:"choix"},c("categories","Garder les dossiers de catégorie déjà présents, comme « Animés » ou « Séries »"),c("langue_sous_titre","Toujours écrire la langue dans le nom des sous-titres"),c("multi","Ajouter « MULTi » à la fin des noms quand il y a plusieurs langues audio"),c("vides","Retirer les dossiers devenus vides")),r.exe?h("div",{},h("button",{class:"b",onclick:()=>faire(async()=>{await appel("raccourci");dire("Raccourci posé sur le Bureau.")})},"Mettre un raccourci sur le Bureau")):null].filter(Boolean),
     [["Annuler"],["Enregistrer",async()=>{const x=await appel("regler",{langue:la.value,regrouper:di.value,modeles:Object.fromEntries(Object.entries(mo).map(([k,i])=>[k,i.value])),...Object.fromEntries(Object.entries(co).map(([k,i])=>[k,i.checked]))});if(x&&R)setTimeout(()=>faire(()=>maj(x)));dire("Réglages enregistrés.")},"p"]],{large:true})});
 // ---------- règles ----------
 $("m-regles").onclick=()=>faire(regles);

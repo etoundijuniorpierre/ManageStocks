@@ -8,7 +8,7 @@ import re
 import sys
 import time
 
-from . import analyse, disques, en_ligne, execution, genres, modeles, natif, nommage, regles
+from . import analyse, disques, en_ligne, execution, genres, modeles, natif, nommage, pistes, regles
 from .session import Session, exporter
 
 PAGE = 400                                               # lignes envoyées d'un coup
@@ -18,6 +18,14 @@ TYPES = {"episode": None, "film": "film", "special": "special", "ova": "ova"}
 
 class Demande(ValueError):
     """Réponse impossible, avec une phrase à montrer telle quelle."""
+
+
+def _voix(e):
+    """Langues à l'écoute, en clair : « japonais, français »."""
+    l = list(dict.fromkeys(x for x in e.voix or () if x))
+    if len(l) > 4:
+        return f"{len(l)} langues"
+    return ", ".join(pistes.NOMS.get(x, x) for x in sorted(l, key=lambda x: x != "fr")) or ("plusieurs langues" if e.multi else "")
 
 
 class Pont:
@@ -50,7 +58,7 @@ class Pont:
         r = self.s.mem.reglages()
         x = next((x for x in execution.tris() if x.etat in ("en cours", "interrompu", "annulation")), None)
         sys_ = os.environ.get("SystemDrive", "C:").lower()
-        return dict(dossiers=[self._dossier(p) for p in r["dossiers"] if os.path.isdir(p)], types=[dict(id=k, nom=g.nom, aide=g.aide, actif=k in r["types"]) for k, g in genres.GENRES.items()],
+        return dict(dossiers=[self._dossier(p) for p in r["dossiers"] if os.path.isdir(p) and not disques.protege(p)], types=[dict(id=k, nom=g.nom, aide=g.aide, actif=k in r["types"]) for k, g in genres.GENRES.items()],
                     disques=[dict(racine=d.racine, nom=d.nom, libre=disques.taille(d.libre), part=1 - d.libre / max(1, d.total), systeme=d.racine.lower().startswith(sys_)) for d in disques.lister()],
                     interrompu=self._tri(x) if x else None)
 
@@ -61,8 +69,13 @@ class Pont:
             raise Demande(f"« {p} » n'est pas accessible.")
         return dict(chemin=p, nom=os.path.basename(p.rstrip("\\")) or p, libre=disques.taille(l))
 
-    def dossiers(self, l):
-        l = analyse._racines([os.path.normpath(str(x)) for x in l])
+    def dossiers(self, l, nouveau=""):
+        """nouveau : dossier qui vient d'être choisi. Il remplace le disque ou le dossier qui le contient."""
+        l = [os.path.normpath(str(x)) for x in l]
+        if nouveau:
+            nouveau = os.path.normpath(str(nouveau))
+            l = [x for x in l if not analyse.dedans(nouveau, x)] + [nouveau]
+        l = analyse._racines(l)
         for p in l:
             if m := disques.protege(p):
                 raise Demande(f"« {p} » : {m}")
@@ -332,7 +345,7 @@ class Pont:
             v = []
             for i, e in zip(ids, els):
                 f = e.fiche
-                v.append(dict(i=i, nom=e.nom, dossier=os.path.dirname(e.cle), taille=disques.taille(e.taille), resolution=f.resolution if f else "", equipe=f.groupe if f else "", identique=bool(e.identique)))
+                v.append(dict(i=i, nom=e.nom, dossier=os.path.dirname(e.cle), taille=disques.taille(e.taille), resolution=f.resolution if f else "", equipe=f.groupe if f else "", identique=bool(e.identique), voix=_voix(e), abime=e.abime))
             r.append(dict(cle=k, titre=(els[0].dest.rpartition("\\")[2].rpartition(".")[0] or els[0].nom), versions=v))
         return dict(total=len(l), groupes=r)
 
@@ -347,7 +360,8 @@ class Pont:
             self.s.choisir_versions(cle, self.s.a.elements[int(i)], autres)
         else:
             raise Demande("Ce doublon n'existe plus.")
-        return self._refaire()
+        self.s.replacer()
+        return self.resume()
 
     # ---------- ranger, annuler ----------
     def _executer(self, x, f):
@@ -424,7 +438,7 @@ class Pont:
     # ---------- réglages ----------
     def reglages(self):
         r = self.s.mem.reglages()
-        return dict(langue=r["langue"], langues=LANGUES, regrouper=r["regrouper"], dossiers=r["dossiers"], exe=bool(self._exe()), categories=r["categories"], langue_sous_titre=r["langue_sous_titre"], vides=r["vides"],
+        return dict(langue=r["langue"], langues=LANGUES, regrouper=r["regrouper"], dossiers=r["dossiers"], exe=bool(self._exe()), categories=r["categories"], langue_sous_titre=r["langue_sous_titre"], multi=r["multi"], vides=r["vides"],
                     modeles=[dict(id=k, nom=n, valeur=r[k], champs=nommage.CHAMPS[k]) for k, n in (("modele_serie", "Séries"), ("modele_film", "Films"), ("modele_special", "Spéciaux et OVA"))]
                     + [dict(id=k, nom=g.nom, valeur=r["modeles"].get(k, g.modele), champs=g.champs) for k, g in genres.GENRES.items() if k != "video"])
 
@@ -455,7 +469,7 @@ class Pont:
         m.regler("modeles", autres)
         m.regler("langue", d["langue"])
         m.regler("regrouper", d["regrouper"])
-        for k in ("categories", "langue_sous_titre", "vides"):
+        for k in ("categories", "langue_sous_titre", "multi", "vides"):
             m.regler(k, bool(d[k]))
         return self._refaire() if self.s.a else None
 

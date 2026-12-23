@@ -29,7 +29,8 @@ Vos corrections sont retenues pour les fois suivantes.
 | Situation | Ce que fait Trieur |
 |---|---|
 | Un nom n'est pas clair | Il pose une question. Le fichier reste où il est tant que vous n'avez pas répondu. |
-| Même épisode en double | Il conseille la meilleure version. Les autres peuvent être mises de côté, gardées ou laissées. Aucune n'est supprimée. |
+| Vidéo à plusieurs langues audio (`MULTi`, `VF-VOSTFR`…) | Son nom finit par `MULTi`. Les dossiers de la série et de la saison aussi, quand toutes leurs vidéos sont dans ce cas. Si le nom ne dit rien, Trieur lit les langues dans le fichier. |
+| Même épisode en double | Il conseille la meilleure version : d'abord celle qui a plusieurs langues audio, même plus légère, puis la meilleure définition, puis la plus lourde. Un téléchargement incomplet passe en dernier. Les autres peuvent être mises de côté, gardées ou laissées. Aucune n'est supprimée. |
 | Saison 1 hors dossier, saisons mélangées, dossiers « 2 », « 2nd season », « Saion 3 » | Chaque épisode va dans son `Saison 01`, `Saison 02`… Si la saison n'est pas sûre, il pose la question et votre réponse vaut pour tout le groupe. |
 | Sous-titres et fiches `.nfo` | Ils suivent leur vidéo et prennent son nom. |
 | Série éparpillée sur plusieurs disques | Il la réunit sur le disque qui a le plus de place. Il copie, vérifie, puis garde l'original dans `_Originaux transférés`. |

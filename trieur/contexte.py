@@ -39,7 +39,7 @@ PERSONNEL = re.compile(rf"""^(?:
 
 
 def norme(d):
-    return re.sub(r"\s+", " ", d.replace("_", " ")).strip().lower()
+    return re.sub(r"(?<=\S) multi$", "", re.sub(r"\s+", " ", d.replace("_", " ")).strip().lower())      # « Spéciaux MULTi »
 
 
 def _presque(a, b):

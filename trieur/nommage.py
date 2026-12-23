@@ -2,7 +2,7 @@
 import collections
 import re
 
-from . import contexte, modeles
+from . import contexte, modeles, pistes
 
 INTERDITS = {":": " -", "/": "-", "\\": "-", "|": "-", "?": "", "*": "", "<": "", ">": "", '"': "'", "“": "'", "”": "'"}
 RESERVES = {"con", "prn", "aux", "nul"} | {f"{p}{i}" for p in ("com", "lpt") for i in range(1, 10)}
@@ -143,7 +143,7 @@ class Nommeur:
         if not dest:
             return dest
         tete, _, reste = dest.partition("\\")
-        base = re.split(r"[\\/]", str(racine).rstrip("\\/"))[-1]
+        base = pistes.sans_marque(re.split(r"[\\/]", str(racine).rstrip("\\/"))[-1])
         if prefixe:
             fin = prefixe.rpartition("\\")[2]
             if film and contexte.categorie(fin) == "film" and contexte.categorie(tete) == "film" and reste:

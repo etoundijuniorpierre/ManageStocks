@@ -13,7 +13,7 @@ def dossier():
 
 
 REGLAGES = {"langue": "romaji", "modele_serie": "{titre}\\Saison {saison}\\{titre} - S{saison}E{épisode}", "modele_film": "Films\\{titre} ({année})",
-            "modele_special": "{titre}\\Spéciaux\\{titre} - {spécial}", "categories": True, "langue_sous_titre": False,
+            "modele_special": "{titre}\\Spéciaux\\{titre} - {spécial}", "categories": True, "langue_sous_titre": False, "multi": True,
             "vides": True, "dossiers": [], "types": ["video"], "modeles": {}, "regrouper": "espace"}
 
 
@@ -27,6 +27,7 @@ class Memoire:
             create table if not exists historique(id text primary key, date real, racine text, etat text, nombre integer);
             create table if not exists regles(id text primary key, ordre integer, valeur text);
             create table if not exists reglages(cle text primary key, valeur text);
+            create table if not exists audio(cle text primary key, multi integer);
         """)
 
     def reglages(self):
@@ -61,6 +62,15 @@ class Memoire:
 
     def fichiers(self):
         return {n: x for n, *x in self.db.execute("select nom, saison, episode, genre, titre from fichiers")}
+
+    # -- vidéos à plusieurs langues audio, reconnues à leur taille et à leur date : un nouveau tri ne rouvre pas les fichiers
+    def audio(self):
+        return {k: bool(m) for k, m in self.db.execute("select cle, multi from audio")}
+
+    def retenir_audio(self, d):
+        if d:
+            with self.db:
+                self.db.executemany("insert or replace into audio values(?,?)", [(k, int(m)) for k, m in d.items()])
 
     def apprendre_alias(self, nom, romaji, annee):
         with self.db:

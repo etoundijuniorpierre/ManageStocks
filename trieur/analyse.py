@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import contexte, disques, genres, lecture, modeles, natif, regles, regroupement
+from . import contexte, disques, genres, lecture, modeles, natif, pistes, regles, regroupement
 from .execution import reel
 from .nommage import Nommeur, valide
 
@@ -68,6 +68,10 @@ class Element:
     regle: str = ""                      # règle de l'utilisateur appliquée
     racine: str = ""
     identique: str = ""                  # autre fichier au contenu identique
+    voix: tuple | None = None            # langues des pistes audio, lues seulement pour départager des doublons
+    multi: bool = False                  # plusieurs langues à l'écoute
+    niveau: int = 0                      # dossiers propres à l'œuvre dans « dest », en partant de la fin
+    abime: bool = False                  # début du fichier vide : téléchargement jamais terminé
 
     @property
     def nom(self):
@@ -173,6 +177,11 @@ def _heriter_annee(els):
             f.annee = donne.get((e.dossier, f.titre.lower()))
 
 
+def dedans(x, y):
+    """Le dossier x est-il y, ou dans y ?"""
+    return (x.rstrip("\\/") + "\\").lower().startswith((y.rstrip("\\/") + "\\").lower())
+
+
 def _racines(r):
     """Dossiers choisis, sans répétition ni dossier contenu dans un autre."""
     l = []
@@ -180,8 +189,7 @@ def _racines(r):
         x = str(x)
         if x.lower().rstrip("\\/") not in [y.lower().rstrip("\\/") for y in l]:
             l.append(x)
-    dedans = lambda x, y: x is not y and (x.rstrip("\\/") + "\\").lower().startswith((y.rstrip("\\/") + "\\").lower())
-    return [x for x in l if not any(dedans(x, y) for y in l)]
+    return [x for x in l if not any(x is not y and dedans(x, y) for y in l)]
 
 
 def analyser(racines, base, memoire=None, reglages=None, liste=None, regarder=True, suivi=lambda t, p: None, accepte=(), versions=None, espaces=None, exclus=()):
@@ -238,10 +246,45 @@ def analyser(racines, base, memoire=None, reglages=None, liste=None, regarder=Tr
                 els[j].oeuvre = i
     a = Analyse(racines, els, oeuvres, n.nommer_oeuvres(oeuvres, els), dossiers, ill)
     a.accepte, a.versions = set(accepte), dict(versions or {})
+    if "video" in n.r["types"]:
+        _ecouter(els, regarder, memoire, suivi)
     a.volumes = espaces or {r: (disques.volume(r), *disques.espace(r)) if regarder else (os.path.splitdrive(r)[0], 0, 0) for r in racines}
     placer(a, base, n, regarder, memoire.regles() if memoire else [], suivi)
     suivi("Terminé", 1.0)
     return a
+
+
+def replacer(a, base, memoire, regarder, versions):
+    """Refait seulement le plan après un choix de versions : ni les noms, ni les séries, ni les disques ne sont relus."""
+    a.versions = dict(versions)
+    placer(a, base, Nommeur(base, memoire.reglages()), regarder, memoire.regles())
+    return a
+
+
+def _ecouter(els, regarder, memoire, suivi):
+    """Quelles vidéos ont plusieurs langues audio ? D'après leur nom, sinon d'après les pistes du fichier."""
+    connus, neufs, muets = memoire.audio() if memoire else {}, {}, []
+    for e in els:
+        if e.role != "video" or e.ensemble or e.fiche is None or a_laisser(e):
+            continue
+        k = f"{e.taille}|{e.date}"
+        x = pistes.selon_nom(e.nom)
+        x = connus.get(k) if x is None else x
+        if x is None:
+            muets.append((e, k))
+            continue
+        e.multi = x
+        if connus.get(k) != x:
+            neufs[k] = x
+    for i, (e, k) in enumerate(muets):
+        if i % 10 == 0:
+            suivi("Lecture des langues audio", 0.4 + 0.1 * i / len(muets))
+        voix = _garder("voix", e, pistes.lire, e.cle)[0] if regarder else None
+        e.multi = pistes.multi(voix, e.chemin)
+        if voix is not None:
+            neufs[k] = e.multi
+    if memoire:
+        memoire.retenir_audio(neufs)
 
 
 def _titres(els):
@@ -339,7 +382,7 @@ def placer(a, base, n, regarder=False, mes_regles=(), suivi=lambda t, p: None):
     if regarder:
         suivi("Recherche des copies identiques", 0.8)
         _identiques(a)
-    _doublons(a, n)
+    _doublons(a, n, regarder)
     _repartir(a, n)
     prefixes = _prefixes(a, n)
     for e in a.elements:
@@ -347,6 +390,8 @@ def placer(a, base, n, regarder=False, mes_regles=(), suivi=lambda t, p: None):
             f = e.fiche
             e.dest = n.adapter(e.dest, prefixes.get((e.oeuvre, e.vers), ""), a.racines[e.vers], f.episode is None and not f.date)
     if "video" in types:
+        if n.r["multi"]:
+            _marquer(a)
         _accompagner(a, n)
     for e in a.elements:
         if e.etat == SUR and e.dest == e.chemin and e.vers == e.rac:
@@ -372,6 +417,29 @@ def placer(a, base, n, regarder=False, mes_regles=(), suivi=lambda t, p: None):
             a.a_copier[a.racines[e.vers]] += e.taille
 
 
+def _niveau(dest, nom):
+    """Nombre de dossiers propres à l'œuvre : « Films » n'en est pas un, « Naruto\\Saison 01 » en fait deux."""
+    ds = dest.split("\\")[:-1]
+    return next((len(ds) - i for i, d in enumerate(ds) if nom.lower() in d.lower()), 0)
+
+
+def _marquer(a):
+    """« MULTi » à la fin du nom des vidéos à plusieurs langues audio, et des dossiers d'une œuvre qui n'ont que ça."""
+    vids = [e for e in a.elements if e.role == "video" and e.genre == "video" and e.dest]
+    propres = {}                                         # dossier d'une œuvre -> [vidéos sûres, vidéos en question]
+    chemins = lambda e: ["\\".join(p[: i + 1]) for p in [e.dest.split("\\")[:-1]] for i in range(max(0, len(p) - e.niveau), len(p))] if e.regle != "écarté" else []
+    for e in vids:
+        for d in chemins(e):
+            propres.setdefault((e.vers, d.lower()), ([], []))[e.etat != SUR].append(e.multi)
+    tout = {d for d, (surs, autres) in propres.items() if all(surs or autres)}
+    for e in vids:
+        ds, p = {len(d.split("\\")) - 1 for d in chemins(e) if (e.vers, d.lower()) in tout}, e.dest.split("\\")
+        if e.multi:
+            t, _, x = p[-1].rpartition(".")
+            p[-1] = f"{t}{pistes.MARQUE}.{x}"
+        e.dest = "\\".join(x + pistes.MARQUE if i in ds else x for i, x in enumerate(p))
+
+
 def _stem(e):
     return e.nom[: len(e.nom) - len(e.ext)] if e.ext else e.nom
 
@@ -386,6 +454,7 @@ def _placer_video(a, base, n, e):
     s = base.series[o.serie] if o.serie is not None else None
     dest, doute = n.destination(f, o, s, a.noms[e.oeuvre])
     e.dest = dest + (e.ext.lower() or e.ext_ajoutee) if dest else ""
+    e.niveau = _niveau(dest, a.noms[e.oeuvre])
     doutes = ([o.raison] if not o.sur else []) + ([doute] if doute else []) + list(f.doutes)
     if s is None and not f.indices:
         doutes.append("Rien ne confirme que c'est une série ou un film")
@@ -440,6 +509,7 @@ def _placer_autres(a, n, regarder, types, classeur, suivi):
             d = e.dest.rpartition("\\")[0]
             e.dest = (d + "\\" if d else "") + e.nom
         else:
+            e.niveau = _niveau(e.dest, a.noms[e.oeuvre]) if e.genre == "video" and e.oeuvre is not None else 0
             e.dest += e.ext.lower() if e.ext else ""
         doute = "" if sur else f"Peut-être « {r.nom} » : {pourquoi}"
         if v.get("devine"):
@@ -470,7 +540,7 @@ def _identiques(a):
                     e.identique = x[0].cle               # nom du groupe
 
 
-def _doublons(a, n):
+def _doublons(a, n, regarder=False):
     a.groupes = {}
     par, cles = collections.defaultdict(list), collections.defaultdict(set)
     for i, e in enumerate(a.elements):
@@ -501,13 +571,20 @@ def _doublons(a, n):
         libres = []                                      # versions étiquetées lors d'un tri précédent : choix déjà fait
         for i in ids:
             e = a.elements[i]
-            if e.role == "video" and e.chemin.lower().startswith(k + " [") and re.search(r"\](?: \(\d+\))?$", _stem(e)) and e.cle not in a.versions:
-                e.dest, e.etat, e.raison = e.chemin, SUR, "Autre version gardée."
+            x = pistes.sans_marque(e.chemin)
+            j = ("\\" + x.lower()).find("\\" + k + " [")
+            if e.role == "video" and j >= 0 and re.search(r"\](?: \(\d+\))?(?: MULTi)?$", _stem(e)) and e.cle not in a.versions:
+                e.dest, e.etat, e.raison = x[j:], SUR, "Autre version gardée."
             else:
                 libres.append(i)
         ids = libres
         if len(ids) < 2:
             continue
+        for i in ids:
+            e = a.elements[i]
+            if e.role == "video" and regarder:
+                e.voix, e.abime = _garder("voix", e, pistes.lire, e.cle)
+                e.multi = e.multi if e.voix is None else pistes.multi(e.voix, e.nom)
         ids.sort(key=lambda i: qualite(a.elements[i]), reverse=True)
         els = [a.elements[i] for i in ids]
         a.groupes[k] = ids
@@ -594,12 +671,13 @@ def operations(a):
 
 
 def qualite(e):
+    """La meilleure version d'abord : fichier sain, plusieurs langues à l'écoute, puis définition, version et poids."""
     f = e.fiche
     if f is None:
         return (0 if re.search(r"(_\d| \(\d+\)| - Copie(?: \(\d+\))?)$", _stem(e)) else 1, 0, 0, -len(e.nom))
     r = int(re.sub(r"\D", "", f.resolution) or 0)
     copie = bool(re.search(r"(_\d| \(\d\)|- Copie)$", f.brut))
-    return (0 if copie else 1, r, f.version, e.taille)
+    return (not e.abime, e.multi, 0 if copie else 1, r, f.version, e.taille)
 
 
 def _accompagner(a, n):

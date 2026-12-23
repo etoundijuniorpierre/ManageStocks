@@ -67,6 +67,7 @@ class BaseTitres:
             self.series.append(Serie(c[0], c[1], c[2], c[3][0], int(c[4]), sa, int(c[6]), c[7:], "x" in c[3]))
         k = natif.cles([s.romaji for s in self.series] + [s.anglais or s.romaji for s in self.series])
         n = len(self.series)
+        self.doublons = {}                               # paires déjà comparées par regroupement
         self.cles_titre = [(k[i], k[n + i]) for i in range(n)]
         self.par_romaji = {}
         for i, s in enumerate(self.series):

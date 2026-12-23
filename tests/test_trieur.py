@@ -28,13 +28,39 @@ try:
     import verite                                       # liste personnelle, non publiée
 except ImportError:
     verite = None
-from trieur import analyse, disques, en_ligne, execution, fenetre, genres, installation, lecture, modeles, natif, nommage, pont, regles, session, titres
+from trieur import analyse, disques, en_ligne, execution, fenetre, genres, installation, lecture, modeles, natif, nommage, pistes, pont, regles, session, titres
 from trieur.memoire import Memoire
 
 MKV = b"\x1a\x45\xdf\xa3"
 PROTEGE = disques.protege                                # les dossiers d'essai sont dans AppData, normalement protégé
 disques.protege = lambda p: None if str(p).lower().startswith(_TMP.lower()) else PROTEGE(p)
 BASE = titres.BaseTitres()
+
+
+def ebml(i, *c):
+    c = b"".join(c)
+    return i.to_bytes((i.bit_length() + 7) // 8, "big") + (len(c) | 1 << 56).to_bytes(8, "big") + c
+
+
+def mkv(*voix, poids=0, sous_titres=("fr",), code=0x22B59C, loin=False):
+    """Début d'un vrai MKV. voix : langues des pistes audio, None pour une piste sans langue, « x!Nom » pour une piste nommée."""
+    piste = lambda t, l: ebml(0xAE, ebml(0x83, bytes([t])), ebml(code, l.split("!")[0].encode()) if l else b"", ebml(0x536E, l.split("!")[1].encode()) if l and "!" in l else b"")
+    p = ebml(0x1654AE6B, piste(1, "und"), *[piste(2, l) for l in voix], *[piste(17, l) for l in sous_titres])
+    images = ebml(0x1F43B675, b"\xaa" * (100 + poids))
+    if loin:
+        renvoi = lambda n: ebml(0x114D9B74, ebml(0x4DBB, ebml(0x53AB, b"\x16\x54\xae\x6b"), ebml(0x53AC, n.to_bytes(4, "big"))))
+        p = renvoi(len(renvoi(0)) + len(images)) + images + p
+    else:
+        p += images
+    return ebml(0x1A45DFA3, b"\x42\x82\x84webm") + ebml(0x18538067, p)
+
+
+def mp4(*voix, fin=True):
+    b = lambda n, *c: (8 + sum(map(len, c))).to_bytes(4, "big") + n + b"".join(c)
+    code = lambda l: sum((ord(x) - 96) << s for x, s in zip(l, (10, 5, 0))).to_bytes(2, "big")
+    piste = lambda t, l: b(b"trak", b(b"tkhd", b"\0" * 84), b(b"mdia", b(b"mdhd", b"\0" * 20 + code(l) + b"\0\0"), b(b"hdlr", b"\0" * 8 + t + b"\0" * 13)))
+    moov, mdat = b(b"moov", b(b"mvhd", b"\0" * 100), piste(b"vide", "und"), *[piste(b"soun", l) for l in voix]), b(b"mdat", b"\xaa" * 5000)
+    return b(b"ftyp", b"isom\0\0\0\0") + (mdat + moov if fin else moov + mdat)
 
 
 def tearDownModule():
@@ -1014,7 +1040,7 @@ class LePont(Disque):
     def test_reglages(self):
         self.ouvrir("[S] Shingeki no Kyojin - 03.mkv")
         r = self.demander("reglages")
-        d = dict(langue="anglais", regrouper="copies", modeles={m["id"]: m["valeur"] for m in r["modeles"]}, categories=True, langue_sous_titre=False, vides=True)
+        d = dict(langue="anglais", regrouper="copies", modeles={m["id"]: m["valeur"] for m in r["modeles"]}, categories=True, langue_sous_titre=False, multi=True, vides=True)
         self.demander("regler", d)
         self.assertIn("Attack on Titan", self.p.s.a.elements[0].dest)
         self.assertEqual(self.p.s.mem.reglages()["modeles"], {})         # les modèles d'origine ne sont pas recopiés
@@ -1074,6 +1100,187 @@ class LePont(Disque):
         self.refuse("annuler", "inconnu")
         self.refuse("ouvrir", str(self.d / "Mushishi - 05.mkv"))         # un fichier ne s'ouvre jamais
         self.refuse("ouvrir", os.environ["SystemRoot"])                  # ni un dossier étranger au tri
+
+
+class ChoixDesVersions(Disque):
+    """Plusieurs langues à l'écoute passent avant la définition et le poids ; un fichier abîmé passe en dernier."""
+    ouvrir, demander, session = LePont.ouvrir, LePont.demander, UneSession.session
+
+    def lu(self, contenu):
+        (self.d / "x.bin").write_bytes(contenu)
+        return pistes.lire(self.d / "x.bin")
+
+    def meilleure(self, **k):
+        """versions : nom -> contenu. Rend le nom de la version conseillée."""
+        shutil.rmtree(self.d)
+        for n, c in k.pop("versions").items():
+            self.creer(n, contenu=c)
+        a = self.analyser(**k)
+        self.assertEqual(len(a.groupes), 1)
+        return a.elements[next(iter(a.groupes.values()))[0]].nom
+
+    def test_lecture_des_pistes(self):
+        for c, v in ((mkv("jpn", "fre"), ("ja", "fr")), (mkv("ja-JP", "fr-FR", code=0x22B59D), ("ja", "fr")), (mkv("jpn"), ("ja",)), (mkv(None, "jpn"), ("en", "ja")), (mkv("und", "jpn"), ("", "ja")),
+                     (mkv("jpn", "fre", loin=True), ("ja", "fr")), (mkv("jpn", "eng!Director's commentary"), ("ja",)), (mkv("fre", "fre!Audiodescription", "jpn"), ("fr", "ja")),
+                     (mp4("jpn", "fra"), ("ja", "fr")), (mp4("jpn", fin=False), ("ja",)), (mp4("und", "und"), ("", "")), (mkv(), None), (MKV, None), (b"", None), (b"RIFF" + b"x" * 5000, None)):
+            self.assertEqual(self.lu(c), (v, False))
+        self.assertEqual(self.lu(b"\0" * 9000), (None, True))
+        self.assertEqual(pistes.lire(self.d / "absent.mkv"), (None, False))
+
+    def test_fichiers_pieges(self):
+        """Un en-tête cassé ou fait pour boucler ne bloque pas et ne fait pas d'erreur."""
+        t, r = time.time(), random.Random(7)
+        segment = b"\x18\x53\x80\x67\x01" + b"\xff" * 7
+        for c in (mkv("jpn")[:12] + segment + b"\xec\x80" * 200000, mp4("jpn")[:16] + b"\0\0\0\x08free" * 100000, MKV + b"\xff" * 5000, b"\0\0\0\x01ftyp" + b"\xff" * 5000):
+            self.assertEqual(self.lu(c)[0], None)
+        for base in (mkv("jpn", "fre", loin=True), mp4("jpn", "fra", fin=False)):
+            for _ in range(300):
+                b = bytearray(base[:900])
+                for _ in range(r.randint(1, 6)):
+                    b[r.randrange(len(b))] = r.randrange(256)
+                self.lu(bytes(b[: r.randint(1, len(b))]))
+        self.assertLess(time.time() - t, 20)
+
+    def test_nom(self):
+        for n in ("Dr.Stone.S04E07.MULTi.1080p.x265-T3KASHi.mkv", "Ranma S03E12 MULTi 1080p MultiSub.mkv", "[DKB] X - S01E05 [Dual Audio][Multi-Subs].mkv", "X.S01E05.WEB-DL.DUAL.AAC2.0.MSubs.mkv",
+                  "X S01E01 MULTI-VFF.mkv", "X_01_MULTI_1080p.mkv", "X 01 VF+VOSTFR.mkv", "X 01 multi audio.mkv", "X.S01E01.VOSTFR.VF.mkv",
+                  "X 01 VF-VOSTFR.mkv", "X 01 (VF-VOSTFR).mkv", "X 01 Multi vf-vostfr.mkv", "X 01 [MULTi] (VF/VOSTFR).mkv".replace("/", "_"), "X 01 (Multi).mkv", "X 01 (VF) (VOSTFR).mkv", "X 01 VF et VOSTFR.mkv", "X 01 VOSTFR & VF.mkv", "X 01 multilingue.mkv"):
+            self.assertTrue(pistes.multi(None, n), n)
+        for n in ("[Erai-raws] X - 05 [1080p][MultiSub].mkv", "[DKB] X - 01 [Multi-Subs].mkv", "X 01 Multi Subs.mkv", "X_01_multi_sub.mkv", "X 01 VOSTFR.mkv", "X 01 VF.mkv", "X 01 SUBFRENCH.mkv", "X 01 MULTi SUBS.mkv", "Multiple X 01.mkv", "Individual 01.mkv"):
+            self.assertFalse(pistes.multi(None, n), n)
+        self.assertFalse(pistes.multi(("ja",), "X MULTi.mkv"))          # les pistes font foi
+        self.assertTrue(pistes.multi(("ja", "fr"), "X VOSTFR.mkv"))
+        self.assertFalse(pistes.multi(("fr", "fr"), "X MULTi.mkv"))
+        self.assertTrue(pistes.multi(("", ""), "X MULTi.mkv"))          # pistes sans langue : le nom tranche
+
+    def test_multilingue_avant_le_poids(self):
+        v, m, s = "Mushishi - 05 VOSTFR [1080p].mkv", "Mushishi - 05 MULTi [720p].mkv", "[Erai-raws] Mushishi - 05 [1080p][MultiSub].mkv"
+        gros = mkv("jpn", poids=90000)
+        self.assertEqual(self.meilleure(versions={v: gros, m: mkv("jpn", "fre")}), m)
+        self.assertEqual(self.meilleure(versions={v: gros, m: b"x" * 50}, regarder=False), m)      # d'après le nom seul
+        self.assertEqual(self.meilleure(versions={s: mkv("jpn", sous_titres=("fr", "en", "es"), poids=90000), m: mkv("jpn", "fre")}), m)
+        self.assertEqual(self.meilleure(versions={"Mushishi - 05.mkv": mkv("jpn", "eng"), s: gros}), "Mushishi - 05.mkv")      # rien dans le nom
+        self.assertEqual(self.meilleure(versions={v: gros, "Mushishi - 05 MULTi (1).mkv": mkv("jpn", "fre")}), "Mushishi - 05 MULTi (1).mkv")
+        # à égalité de langues : définition, puis poids
+        self.assertEqual(self.meilleure(versions={v: mkv("jpn", "fre", poids=10), m: mkv("jpn", "fre", poids=90000)}), v)
+        self.assertEqual(self.meilleure(versions={v: mkv("jpn"), s: mkv("jpn", poids=500)}), s)
+
+    def test_fichier_abime_en_dernier(self):
+        v, m = "Mushishi - 05 VOSTFR [720p].mkv", "Mushishi - 05 MULTi [1080p].mkv"
+        self.assertEqual(self.meilleure(versions={v: mkv("jpn"), m: b"\0" * 90000}), v)
+
+    def test_ecarter(self):
+        """Du choix à l'annulation : le multilingue prend la place, l'autre va dans « _Doublons »."""
+        self.creer("Mushishi - 05 VOSTFR [1080p].mkv", contenu=mkv("jpn", poids=90000))
+        self.creer("Mushishi - 05 MULTi [720p].mkv", contenu=mkv("jpn", "fre"))
+        self.creer("Mushishi - 05 HDTV [480p].mkv", contenu=b"\0" * 9000)
+        avant = self.photo()
+        self.ouvrir()
+        g = self.demander("doublons")["groupes"][0]["versions"]
+        self.assertEqual([(x["voix"], x["abime"]) for x in g], [("français, japonais", False), ("japonais", False), ("", True)])
+        self.demander("versions", None, None, "ecarter")
+        d = self.dest(self.p.s.a)
+        self.assertEqual(d["Mushishi - 05 MULTi [720p].mkv"], "Mushishi MULTi\\Saison 01 MULTi\\Mushishi - S01E05 MULTi.mkv")
+        self.assertTrue(d["Mushishi - 05 VOSTFR [1080p].mkv"].startswith("_Doublons\\"))
+        x = self.p.s.preparer()
+        self.assertEqual(self.p.s.appliquer(x), "terminé")
+        self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
+        self.assertEqual(self.photo(), avant)
+
+    def second(self, a, **k):
+        """Range pour de vrai, puis analyse de nouveau : {chemin: destination} de ce qui bougerait encore."""
+        self.assertEqual(self.trier(a).erreurs, {})
+        b = self.analyser(**k)
+        return {e.chemin: e.dest for e in b.elements if e.etat not in (analyse.EN_PLACE, analyse.IGNORE)}
+
+    def test_marque_a_la_fin(self):
+        """Toutes les façons d'écrire « plusieurs langues » donnent « MULTi » à la fin des noms, une seule fois."""
+        n = ["Mushishi - 01 MULTi [1080p].mkv", "Mushishi - 02 VF-VOSTFR.mkv", "Mushishi - 03 (VF-VOSTFR) [1080p].mkv", "Mushishi - 04 Multi vf-vostfr.mkv", "Mushishi - 05 (MULTi) (VF-VOSTFR).mkv",
+             "Mushishi MULTi\\Mushishi 06.mkv", "Mushishi (VF-VOSTFR)\\07.mkv", "Mushishi.S01E08.MULTi.VFF.1080p.WEB.x264-ABC.mkv", "Mushishi S01E09 VF & VOSTFR.mkv", "Mushishi VF-VOSTFR - 10.mkv", "Mushishi Multi (vf-vostfr)\\Saison 1 multi\\11.mkv"]
+        self.creer(*n, "Mushishi - 01 MULTi [1080p].srt", contenu=b"")
+        a = self.analyser()
+        d = {e.nom: e.dest for e in a.elements}
+        for i, x in enumerate(n, 1):
+            self.assertEqual(d[x.rsplit("\\", 1)[-1]], f"Mushishi MULTi\\Saison 01 MULTi\\Mushishi - S01E{i:02d} MULTi.mkv", x)
+        self.assertEqual(d["Mushishi - 01 MULTi [1080p].srt"], "Mushishi MULTi\\Saison 01 MULTi\\Mushishi - S01E01 MULTi.srt")
+        self.assertEqual(self.second(a), {})
+
+    def test_marque_des_dossiers(self):
+        """Un dossier n'est marqué que si toutes ses vidéos le sont ; il perd la marque si cela change."""
+        self.creer("Mushishi S01E01 MULTi.mkv", "Mushishi S01E02 MULTi.mkv", "Mushishi S02E01 VOSTFR.mkv", "Mushishi S02E02 MULTi.mkv", "Mushishi OAV 1 MULTi.mkv", "Dune 2021 MULTi 1080p BluRay.mkv")
+        a = self.analyser()
+        self.assertEqual(sorted(self.dest(a).values()), ["Films\\Dune (2021) MULTi.mkv", "Mushishi\\Saison 01 MULTi\\Mushishi - S01E01 MULTi.mkv", "Mushishi\\Saison 01 MULTi\\Mushishi - S01E02 MULTi.mkv",
+                         "Mushishi\\Saison 02\\Mushishi - S02E01.mkv", "Mushishi\\Saison 02\\Mushishi - S02E02 MULTi.mkv", "Mushishi\\Spéciaux MULTi\\Mushishi - OVA 01 MULTi.mkv"])
+        self.assertEqual(self.second(a), {})
+        self.creer("Mushishi S01E03 VOSTFR.mkv", contenu=b"nouveau")
+        a = self.analyser()
+        self.assertEqual({x for x in self.dest(a).values() if "S01" in x}, {"Mushishi\\Saison 01\\Mushishi - S01E01 MULTi.mkv", "Mushishi\\Saison 01\\Mushishi - S01E02 MULTi.mkv", "Mushishi\\Saison 01\\Mushishi - S01E03.mkv"})
+        self.assertEqual(self.second(a), {})
+        self.assertFalse((self.d / "Mushishi" / "Saison 01 MULTi").exists())
+
+    def test_versions_gardees(self):
+        """Garder toutes les versions : la marque reste à la fin, et le tri suivant ne redemande rien, même dans une catégorie."""
+        self.creer("Animés\\[Judas] Mushishi - 05 MULTi [1080p].mkv", contenu=b"a")
+        self.creer("Animés\\[DKB] Mushishi - 05 MULTi [720p].mkv", contenu=b"bb")
+        self.creer("Animés\\[Erai-raws] Mushishi - 05 VOSTFR [1080p].mkv", contenu=b"ccc")
+        s = UneSession.session(self)
+        s.analyser([str(self.d)])
+        s.choisir_tout("etiquette")
+        s.replacer()
+        self.assertEqual(sorted(self.dest(s.a).values()), ["Animés\\Mushishi\\Saison 01\\Mushishi - S01E05 MULTi.mkv", "Animés\\Mushishi\\Saison 01\\Mushishi - S01E05 [DKB 720p] MULTi.mkv", "Animés\\Mushishi\\Saison 01\\Mushishi - S01E05 [Erai-raws 1080p].mkv"])
+        self.assertEqual(self.second(s.a), {})
+
+    def test_marque_desactivee(self):
+        self.creer("Mushishi - 01 MULTi.mkv")
+        self.assertEqual(list(self.dest(self.analyser(reglages=dict(multi=False))).values()), ["Mushishi\\Saison 01\\Mushishi - S01E01.mkv"])
+
+    def test_langues_retenues(self):
+        """Sans mention dans le nom, le fichier est lu une fois ; rangé et renommé, il n'est pas rouvert."""
+        self.creer("Mushishi - 01.mkv", contenu=mkv("jpn", "fre"))
+        self.creer("Mushishi - 02.mkv", contenu=mkv("jpn"))
+        self.creer("Mushishi - 03 VOSTFR.mkv", contenu=mkv("jpn", poids=9))
+        s = UneSession.session(self)
+        s.analyser([str(self.d)])
+        self.assertEqual({e.nom: e.multi for e in s.a.elements}, {"Mushishi - 01.mkv": True, "Mushishi - 02.mkv": False, "Mushishi - 03 VOSTFR.mkv": False})
+        self.assertEqual(self.trier(s.a).erreurs, {})
+        analyse._lus.clear()
+        with mock.patch.object(pistes, "lire", side_effect=AssertionError("relu")):
+            s.analyser([str(self.d)])
+        self.assertEqual({e.etat for e in s.a.elements}, {analyse.EN_PLACE})
+
+    def test_choix_rapide(self):
+        """Choisir une version refait le plan sans relire ni regrouper, avec le même résultat qu'une analyse complète."""
+        self.creer("Mushishi - 05 [1080p].mkv", "Mushishi - 05 [720p].mkv", "Mushishi - 05 [720p].srt", "Mushishi - 06.mkv", "Naruto - 01 [A].mkv", "[B] Naruto - 01.mkv", "Zorglub.avi")
+        self.ouvrir()
+        vu = lambda: [(e.chemin, e.dest, e.etat, e.raison, e.parent) for e in self.p.s.a.elements]
+        for autres in ("ecarter", "etiquette", "laisser"):
+            for g in self.demander("doublons")["groupes"]:
+                with mock.patch.object(lecture, "lire", side_effect=AssertionError("relu")):
+                    self.demander("versions", g["cle"], g["versions"][-1]["i"], autres)
+            x = vu()
+            self.p.s.refaire()
+            self.assertEqual(vu(), x)
+            self.p.s.versions = {}
+            self.p.s.refaire()
+
+    def test_dossier_precis(self):
+        """Un dossier choisi dans un disque déjà choisi le remplace : on n'analyse que lui."""
+        self.creer("A\\Mushishi 01.mkv", "A\\B\\Mushishi 02.mkv", "C\\Mushishi 03.mkv")
+        d, a, b, c = str(self.d), self.p_("A"), self.p_("A\\B"), self.p_("C")
+        self.p = pont.Pont(self.session())
+        choisis = lambda *x: [y["chemin"] for y in self.demander("dossiers", *x)]
+        self.assertEqual(choisis([], d), [d])
+        self.assertEqual(choisis([d], a), [a])
+        self.demander("analyser")
+        self.assertEqual(sorted(e.nom for e in self.p.s.a.elements), ["Mushishi 01.mkv", "Mushishi 02.mkv"])
+        self.assertEqual(choisis([a], c), [a, c])
+        self.assertEqual(choisis([a, c], b), [c, b])
+        self.assertEqual(choisis([c, b], b.upper()), [c, b.upper()])
+        self.assertEqual(choisis([c, b], a), [c, a])                    # plus large : il englobe le précédent
+        self.assertEqual(choisis([c, a, d]), [d])                       # tuile du disque
+
+    def p_(self, x):
+        return str(self.d / x)
 
 
 if __name__ == "__main__":
