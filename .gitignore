@@ -1,8 +1,9 @@
 __pycache__/
 *.py[cod]
 
-# fabriqué par outils/construire_application.py
-livrable/
+# fabriqué par outils/construire_application.py ; seule l'archive à télécharger est publiée
+livrable/*
+!livrable/Trieur.zip
 
 # listes personnelles : ne pas publier
 plans/

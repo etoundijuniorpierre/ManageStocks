@@ -4,14 +4,16 @@ Range et renomme les fichiers d'un ou de plusieurs disques, avec une petite IA q
 
 ## Ouvrir l'application
 
-Le dossier `livrable\Trieur` contient `Trieur.exe`. Il suffit de double-cliquer dessus : pas d'installation, et Python n'est pas nécessaire.
-Ce dossier n'est pas dans le dépôt Git. Pour le fabriquer : `python outils\construire_application.py` (Windows, Python 3.13 et g++).
-Pour l'utiliser ailleurs, copiez **tout** le dossier `Trieur` (ou décompressez `Trieur.zip`).
+1. **[Téléchargez Trieur.zip](https://github.com/etoundijuniorpierre/ManageStocks/raw/main/livrable/Trieur.zip)** (8,4 Mo).
+2. Décompressez toute l'archive : clic droit, puis **Extraire tout**.
+3. Ouvrez `Trieur.exe`. Pas d'installation, et Python n'est pas nécessaire.
+
+`Trieur.exe` a besoin du dossier `moteur` : gardez-les toujours ensemble.
 
 - Il faut Windows 10 ou 11, en 64 bits. Tout le reste est dans le dossier, sauf WebView2, le composant de Microsoft qui affiche la fenêtre.
 - WebView2 est déjà dans Windows 11 et dans presque tous les Windows 10. **S'il manque, Trieur l'installe tout seul** à la première ouverture : il télécharge l'installateur sur le site de Microsoft, vérifie sa signature et le lance. Il faut Internet cette fois-là, et quelques minutes.
 - La première ouverture peut prendre jusqu'à une minute : l'antivirus examine un programme qu'il ne connaît pas. Ensuite, deux à trois secondes.
-- Le programme n'est pas signé. Sur un autre ordinateur, Windows peut afficher un avertissement.
+- Le programme n'est pas signé. Windows peut afficher « Windows a protégé votre ordinateur » : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 
 ## Utiliser
 
@@ -56,7 +58,7 @@ python -m trieur --annuler dernier                 annule le dernier rangement
 
 - `trieur\` : le programme. `donnees\` : le réseau de neurones, la base de titres et la page de l'interface. `noyau\` : la partie C++.
 - `noyau\compiler.bat` recompile `trieur\calcul.dll` (g++ nécessaire).
-- `python outils\construire_application.py` refait `livrable\`.
+- `python outils\construire_application.py` refait `livrable\` : le dossier `Trieur` et l'archive `Trieur.zip` (Windows, Python 3.13 et g++).
 - `python -X utf8 -m unittest discover -s tests` lance les tests. Trois d'entre eux demandent une liste personnelle de noms, non publiée ; sans elle, ils sont passés.
 - Vos réglages et l'historique sont dans `.trieur-video`, dans votre dossier utilisateur.
 
