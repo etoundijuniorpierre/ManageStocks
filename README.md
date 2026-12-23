@@ -30,6 +30,17 @@ Vos corrections sont retenues pour les fois suivantes.
 - **Revenir en arrière** (ou Ctrl+Z), dans **Doublons**, annule le dernier choix, puis celui d'avant. **Changer** repose la question pour un seul doublon.
 - **L'affichage se choisit** en haut à droite de chaque onglet : étagère, cartes ou liste pour les titres ; côte à côte, tableau ou résumé pour les doublons. Trieur retient votre choix.
 
+**Ranger dans**, au-dessus de l'étagère, dit où iront les fichiers et montre le chemin exact :
+
+| Choix | Où vont les fichiers |
+|---|---|
+| **Automatique**, un dossier choisi | Ils restent dans ce dossier. |
+| **Automatique**, un disque choisi | Chaque série reste dans son dossier mère, c'est-à-dire un dossier qui contient plusieurs séries, comme `HIVER 2024`. Si elle est éparpillée, elle est réunie là où elle a le plus d'épisodes. Sans dossier mère, elle va à la racine du disque. |
+| **Racine du disque** | Tous les dossiers de séries vont à la racine. |
+| **Un dossier de mon choix** | Tout va dans le dossier que vous désignez, pour cette analyse seulement. |
+
+Les fourre-tout (`Nouveau dossier`, `VU`…) sont vidés. Un dossier vidé par le rangement est retiré, mais un dossier mère est toujours gardé.
+
 | Situation | Ce que fait Trieur |
 |---|---|
 | Un nom n'est pas clair | Il pose une question. Le fichier reste où il est tant que vous n'avez pas répondu. |
@@ -37,7 +48,7 @@ Vos corrections sont retenues pour les fois suivantes.
 | Même épisode en double | Il conseille la meilleure version : d'abord celle qui a plusieurs langues audio, même plus légère, puis la meilleure définition, puis la plus lourde. Un téléchargement incomplet passe en dernier. Les autres peuvent être mises de côté, gardées ou laissées. Aucune n'est supprimée. |
 | Saison 1 hors dossier, saisons mélangées, dossiers « 2 », « 2nd season », « Saion 3 » | Chaque épisode va dans son `Saison 01`, `Saison 02`… Si la saison n'est pas sûre, il pose la question et votre réponse vaut pour tout le groupe. |
 | Sous-titres et fiches `.nfo` | Ils suivent leur vidéo et prennent son nom. |
-| Série éparpillée sur plusieurs disques | Il la réunit sur le disque qui a le plus de place. Il copie, vérifie, puis garde l'original dans `_Originaux transférés`. |
+| Série éparpillée sur plusieurs disques | Il la réunit sur le disque qui a le plus de place, dans son dossier mère s'il y existe. Il copie, vérifie, puis garde l'original dans `_Originaux transférés`. |
 | Dossier ignoré | Rien n'y est analysé, renommé ni déplacé, et rien n'y entre sans votre accord. |
 | Pas assez de place | Il dit combien il manque et quoi faire. |
 | Arrêt en plein travail | Au prochain lancement, il propose de reprendre ou de tout remettre. |
@@ -61,6 +72,7 @@ Depuis ce dossier, avec Python 3.13 :
 ```
 python -m trieur                                  ouvre l'application
 python -m trieur "D:\Mon dossier" --plan plan.csv  écrit le plan, ne déplace rien
+python -m trieur D:\ --dans racine                 range à la racine ; ou --dans "D:\Un dossier"
 python -m trieur --annuler dernier                 annule le dernier rangement
 ```
 

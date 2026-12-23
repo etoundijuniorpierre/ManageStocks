@@ -3,6 +3,7 @@ python -m trieur DOSSIER [DOSSIER...] -> plan en texte, rien n'est déplacé
 """
 import argparse
 import collections
+import os
 import sys
 
 
@@ -10,6 +11,7 @@ def principal():
     p = argparse.ArgumentParser(prog="trieur", description="Trie et renomme les fichiers avec une petite IA locale.")
     p.add_argument("dossiers", nargs="*", help="un ou plusieurs dossiers ou disques ; sans dossier, ouvre l'interface")
     p.add_argument("--types", default=None, help="genres à trier, séparés par des virgules : video, livre, bd, document, image, musique, archive, programme, perso, autre")
+    p.add_argument("--dans", default="auto", help="où ranger : auto (dossiers mères), racine, ou un dossier")
     p.add_argument("--plan", help="écrit le plan dans ce fichier .json ou .csv")
     p.add_argument("--appliquer", action="store_true", help="exécute le plan après confirmation")
     p.add_argument("--annuler", metavar="TRI", help="annule un tri (« dernier » pour le plus récent)")
@@ -47,7 +49,13 @@ def principal():
             p.error("genre inconnu : " + ", ".join(set(t) - set(GENRES)))
         garde = s.mem.reglages
         s.mem.reglages = lambda: {**garde(), "types": t}
+    if o.dans not in ("auto", "racine") and (m := disques.protege(o.dans) or (None if os.path.isdir(o.dans) else "dossier introuvable")):
+        p.error(f"{o.dans} : {m}")
+    avant = s.mem.reglages
+    s.mem.reglages = lambda: {**avant(), "lieu": o.dans if o.dans == "racine" else "auto"}
     a = s.analyser(o.dossiers)
+    if o.dans not in ("auto", "racine"):
+        s.viser(os.path.abspath(o.dans))
     r = s.resume()
     print(f"{r['prets']} prêts, {r['en_place']} déjà en place, {r['verifier']} à vérifier, {r['doublons']} doublons, {r['laisses']} laissés en place")
     if r["copier"]:

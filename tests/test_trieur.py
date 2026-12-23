@@ -28,7 +28,7 @@ try:
     import verite                                       # liste personnelle, non publiée
 except ImportError:
     verite = None
-from trieur import analyse, disques, en_ligne, execution, fenetre, genres, installation, lecture, modeles, natif, nommage, pistes, pont, regles, session, titres
+from trieur import analyse, disques, en_ligne, execution, fenetre, genres, installation, lecture, lieux, modeles, natif, nommage, pistes, pont, regles, session, titres
 from trieur.memoire import Memoire, REGLAGES
 
 MKV = b"\x1a\x45\xdf\xa3"
@@ -1400,6 +1400,183 @@ class RevenirActualiserIgnorer(Disque):
 
     def p_(self, rel):
         return str(self.d / rel).replace("/", "\\")
+
+
+class OuRanger(Disque):
+    """Où vont les fichiers : dossier mère, racine du disque, ou dossier désigné."""
+    ouvrir, demander, session, refuse = LePont.ouvrir, LePont.demander, UneSession.session, LePont.refuse
+    HIVER = ("HIVER 2024\\Mushishi\\Mushishi - 01.mkv", "HIVER 2024\\Nouveau dossier\\Mushishi - 02.mkv", "HIVER 2024\\VU\\Frieren\\Frieren - 03 VOSTFR.mkv",
+             "HIVER 2024\\VU\\Frieren\\Frieren - 03 VOSTFR.srt", "HIVER 2024\\One Piece\\One Piece - 1100.mkv")
+
+    def setUp(self):
+        Disque.setUp(self)
+        self.disques = {str(self.d)}
+        m = mock.patch.object(lieux, "est_disque", lambda r: str(r) in self.disques)
+        m.start()
+        self.addCleanup(m.stop)
+
+    def lancer(self, a):
+        x = execution.Execution.creer(a.racines, analyse.operations(a), True, sorted(a.gardes))
+        x.appliquer()
+        self.assertEqual((x.etat, x.erreurs), ("terminé", {}))
+        return x
+
+    def tetes(self, a):
+        """{nom du fichier: ce qui précède le dossier de la série}"""
+        return {e.nom: e.mere for e in a.elements if e.dest and e.role == "video"}
+
+    def test_vrai_disque(self):
+        mock.patch.stopall()
+        for p, r in (("D:\\", True), ("D:", True), ("D:\\HIVER 2024", False), ("\\\\serveur\\partage\\", True), ("\\\\serveur\\partage\\x", False)):
+            self.assertEqual(lieux.est_disque(p), r, p)
+
+    def test_reste_dans_le_dossier_mere(self):
+        self.creer(*self.HIVER)
+        avant = self.photo()
+        x = self.lancer(self.analyser())
+        f, ds = self.photo()
+        self.assertEqual(set(f), {"HIVER 2024\\" + p for p in (
+            "Mushishi\\Saison 01\\Mushishi - S01E01.mkv", "Mushishi\\Saison 01\\Mushishi - S01E02.mkv", "One Piece\\Saison 01\\One Piece - S01E1100.mkv",
+            "Sousou no Frieren\\Saison 01\\Sousou no Frieren - S01E03.mkv", "Sousou no Frieren\\Saison 01\\Sousou no Frieren - S01E03.srt")})
+        self.assertFalse({d for d in ds if "Nouveau dossier" in d or "VU" in d})          # fourre-tout vidés, puis retirés
+        a = self.analyser()                                                                  # deuxième passage : rien à faire
+        self.assertEqual([e.cle for e in a.elements if e.etat != analyse.EN_PLACE], [])
+        self.assertEqual(analyse.operations(a), [])
+        self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
+        self.assertEqual(self.photo(), avant)
+
+    def test_comme_le_dossier_choisi(self):
+        """Choisir le disque ou choisir le dossier mère donne le même rangement."""
+        self.creer(*self.HIVER)
+        a, b = self.analyser(), analyse.analyser(self.d / "HIVER 2024", BASE)
+        plein = lambda a: {e.cle: (e.etat, analyse.joindre(a.racines[e.vers], e.dest)) for e in a.elements}
+        self.assertEqual(plein(a), plein(b))
+
+    def test_racine_et_dossier_choisi(self):
+        self.creer(*self.HIVER)
+        self.assertEqual(set(self.tetes(self.analyser(reglages={"lieu": "racine"})).values()), {""})
+        self.disques.clear()                                                                 # un dossier choisi : tout y reste, comme avant
+        for lieu in ("auto", "racine"):
+            self.assertEqual(set(self.tetes(self.analyser(reglages={"lieu": lieu})).values()), {""})
+
+    def test_serie_eparpillee(self):
+        """Réunie dans le dossier mère où elle a le plus d'épisodes ; les fourre-tout ne comptent pas."""
+        self.creer("ETE 2025\\Mushishi\\Mushishi - 01.mkv", "ETE 2025\\Mushishi\\Mushishi - 02.mkv", "HIVER 2024\\Mushishi\\Mushishi - 03.mkv", "HIVER 2024\\Frieren\\Frieren - 01.mkv",
+                   "Nouveau dossier (2)\\Mushishi - 04.mkv", "Nouveau dossier (2)\\Mushishi - 05.mkv", "Nouveau dossier (2)\\Mushishi - 06.mkv", "Mushishi - 07.mkv",
+                   "Nouveau dossier (2)\\Bleach - 01.mkv", "Berserk - 02.mkv")
+        t = self.tetes(self.analyser())
+        self.assertEqual({t[f"Mushishi - 0{n}.mkv"] for n in range(1, 8)}, {"ETE 2025"})
+        self.assertEqual((t["Frieren - 01.mkv"], t["Bleach - 01.mkv"], t["Berserk - 02.mkv"]), ("HIVER 2024", "", ""))
+
+    def test_ce_qui_n_est_pas_une_mere(self):
+        """Dossier d'une seule série, pack, saison, catégorie : ils ne gardent pas la série à l'intérieur d'eux-mêmes."""
+        self.creer("Mushishi\\Saison 1\\Mushishi - 01.mkv", "Mushishi\\Saison 2\\Mushishi S2 - 01.mkv", "Films\\Akira (1988).mkv", "Films\\Paprika (2006).mkv",
+                   "HIVER 2024\\Frieren\\Frieren - 01.mkv", "Vidéos\\Bleach\\Bleach - 01.mkv")
+        t = self.tetes(self.analyser())
+        self.assertEqual((t["Mushishi - 01.mkv"], t["Mushishi S2 - 01.mkv"], t["Akira (1988).mkv"], t["Paprika (2006).mkv"]), ("",) * 4)
+        self.assertEqual((t["Frieren - 01.mkv"], t["Bleach - 01.mkv"]), ("HIVER 2024", "Vidéos"))
+        d = self.dest(self.analyser())
+        self.assertTrue(d["Films\\Akira (1988).mkv"].startswith("Films\\"), d)
+
+    def test_mere_videe_gardee(self):
+        """Un dossier mère que le tri vide n'est pas retiré."""
+        self.creer("ETE 2025\\Mushishi\\Mushishi - 01.mkv", "HIVER 2024\\Mushishi\\Mushishi - 02.mkv", "HIVER 2024\\Mushishi\\Mushishi - 03.mkv")
+        avant = self.photo()
+        x = self.lancer(self.analyser())
+        f, ds = self.photo()
+        self.assertTrue(all(p.startswith("HIVER 2024\\Mushishi\\") for p in f), f)
+        self.assertIn("ETE 2025", ds)
+        self.assertNotIn("ETE 2025\\Mushishi", ds)
+        execution.Execution(x.rep).annuler()
+        self.assertEqual(self.photo(), avant)
+
+    def test_doublon_ecarte_reste_pres(self):
+        r = self.ouvrir("HIVER 2024/Mushishi/Mushishi - 05 [1080p].mkv", "HIVER 2024/VU/Mushishi - 05 [720p].mkv", "HIVER 2024/Frieren/Frieren - 01.mkv")
+        self.assertEqual((r["doublons"], r["disque"], r["lieu"], [x["chemin"] for x in r["lieux"]]), (1, True, "auto", [str(self.d / "HIVER 2024")]))
+        self.demander("versions", None, None, "ecarter")
+        d = self.dest(self.p.s.a)["HIVER 2024\\VU\\Mushishi - 05 [720p].mkv"]
+        self.assertTrue(d.startswith("HIVER 2024\\_Doublons\\"), d)
+        self.assertEqual([x["chemin"] for x in self.demander("resume")["lieux"]], [str(self.d / "HIVER 2024")])
+        x = self.p.s.preparer()
+        x.appliquer()
+        self.assertEqual((x.etat, x.erreurs, x.plan["lieu"]), ("terminé", {}, str(self.d / "HIVER 2024")))
+        self.assertEqual(self.p.s.a.gardes, {str(self.d / "HIVER 2024")})
+
+    def test_choix_dans_la_page(self):
+        r = self.ouvrir(*self.HIVER)
+        self.assertEqual([x["chemin"] for x in r["lieux"]], [str(self.d / "HIVER 2024")])
+        r = self.demander("lieu", "racine")
+        self.assertEqual((r["lieu"], [x["chemin"].rstrip("\\") for x in r["lieux"]]), ("racine", [str(self.d)]))
+        self.assertEqual(self.p.s.mem.reglages()["lieu"], "racine")
+        os.mkdir(self.d / "Rangé")
+        r = self.demander("lieu", "choisi", str(self.d / "Rangé"))
+        self.assertEqual((r["lieu"], [x["chemin"] for x in r["lieux"]]), ("choisi", [str(self.d / "Rangé")]))
+        self.assertEqual(self.p.s.mem.reglages()["lieu"], "racine")                       # un dossier désigné ne vaut que pour cette analyse
+        self.assertEqual(self.demander("actualiser")["lieu"], "choisi")                    # la relecture le garde
+        self.assertEqual(self.demander("lieu", "auto")["lieu"], "auto")
+        self.assertIn("accessible", self.refuse("lieu", "choisi", str(self.d / "absent")))
+        self.assertIn("Windows", self.refuse("lieu", "choisi", os.environ["SystemRoot"]))
+        os.mkdir(self.d / "_Doublons")
+        self.assertIn("de côté", self.refuse("lieu", "choisi", str(self.d / "_Doublons")))
+        self.assertIn("inconnu", self.refuse("lieu", "ailleurs"))
+        self.assertEqual(self.demander("resume")["lieu"], "auto")
+
+    def dehors(self, *noms):
+        """Un dossier d'arrivée en dehors du dossier choisi."""
+        self.choisi, self.dehors_ = self.d / "source", self.d / "arrivee"
+        self.creer(*("source\\" + n for n in noms))
+        os.makedirs(self.dehors_, exist_ok=True)
+        s = self.session()
+        s.analyser([str(self.choisi)])
+        return s
+
+    def test_dossier_exterieur(self):
+        s = self.dehors("Mushishi - 01.mkv", "Mushishi - 02.mkv", "notes.xyz")
+        self.creer("arrivee\\Mushishi\\Saison 01\\Mushishi - S01E02.mkv", contenu=b"deja la")
+        avant = self.photo()
+        s.viser(str(self.dehors_))
+        a = s.a
+        self.assertEqual({e.nom: e.etat for e in a.elements}["Mushishi - 02.mkv"], analyse.VERIFIER)
+        x = s.preparer()
+        x.appliquer()
+        self.assertEqual((x.etat, x.erreurs), ("terminé", {}))
+        f = self.photo()[0]
+        self.assertEqual(f["arrivee\\Mushishi\\Saison 01\\Mushishi - S01E02.mkv"][0], b"deja la")      # jamais écrasé
+        self.assertIn("arrivee\\Mushishi\\Saison 01\\Mushishi - S01E01.mkv", f)
+        self.assertIn("source\\Mushishi - 02.mkv", f)
+        self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
+        self.assertEqual(self.photo(), avant)
+        s.viser("")
+        self.assertEqual((len(s.a.racines), len(s.a.ignores), s.a.cible), (1, 1, None))
+        self.assertEqual({e.vers for e in s.a.elements}, {0})
+        s.viser(str(self.dehors_))
+        s.analyser([str(self.d / "source"), str(self.dehors_)])                             # autres dossiers choisis : le choix est oublié
+        self.assertEqual((s.arrivee, s.a.cible), ("", None))
+
+    def test_dossier_exterieur_trop_petit(self):
+        s = self.dehors("Mushishi - 01.mkv", "Frieren - 01.mkv")
+        vol, esp = disques.volume, disques.espace
+        ici = str(self.dehors_).lower()
+        with mock.patch.object(disques, "volume", lambda p: "B" if str(p).lower().startswith(ici) else "A"), \
+             mock.patch.object(disques, "espace", lambda p: (0, 1000 << 30) if str(p).lower().startswith(ici) else esp(p)):
+            s.viser(str(self.dehors_))
+        self.assertEqual({e.etat for e in s.a.elements}, {analyse.IGNORE})
+        self.assertIn("Il manque", s.a.conseils[0])
+        self.assertEqual(analyse.operations(s.a), [])
+
+    def test_deux_disques(self):
+        """Réunie sur le disque le plus libre, dans le même dossier mère s'il y existe."""
+        E, F = str(self.d / "E"), str(self.d / "F")
+        self.disques = {E, F}
+        libre = {E: 50 << 30, F: 500 << 30}
+        chez = lambda p: next((r for r in (E, F) if str(p).lower().startswith(r.lower())), str(p))
+        self.creer("E\\HIVER 2024\\Mushishi\\Mushishi - 01.mkv", "E\\HIVER 2024\\Mushishi\\Mushishi - 02.mkv", "F\\sac\\Mushishi - 03.mkv", "F\\HIVER 2024\\Frieren\\Frieren - 01.mkv",
+                   "E\\ETE 2025\\Bleach\\Bleach - 01.mkv", "F\\Bleach - 02.mkv")
+        with mock.patch.object(disques, "volume", chez), mock.patch.object(disques, "espace", lambda p: (libre[chez(p)], 1000 << 30)):
+            a = analyse.analyser([E, F], BASE)
+            d = {e.nom: (a.racines[e.vers], e.mere) for e in a.elements}
+            self.assertEqual({d[f"Mushishi - 0{n}.mkv"] for n in (1, 2, 3)}, {(F, "HIVER 2024")})
+            self.assertEqual({d[f"Bleach - 0{n}.mkv"] for n in (1, 2)}, {(F, "")})          # ETE 2025 n'existe pas sur F
 
 
 if __name__ == "__main__":

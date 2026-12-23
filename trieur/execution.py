@@ -133,8 +133,8 @@ class Execution:
                     continue                             # dernière ligne coupée par une panne
 
     @classmethod
-    def creer(cls, racines, ops, vides=True):
-        """ops : [(de, vers, taille, date)], chemins complets, tous à l'intérieur des racines."""
+    def creer(cls, racines, ops, vides=True, garder=(), lieu=""):
+        """ops : [(de, vers, taille, date)], chemins complets, tous à l'intérieur des racines. garder : dossiers à ne pas retirer, même vides."""
         racines = [os.path.abspath(str(r)) for r in ([racines] if isinstance(racines, (str, Path)) else racines)]
         for o in ops:
             for p in o[:2]:
@@ -149,7 +149,7 @@ class Execution:
             if vol[a] != vol[b]:
                 e["garde"] = os.path.join(a, RETENUE, ident, os.path.relpath(e["de"], a))
         rep.mkdir(parents=True)
-        _ecrire(rep / "plan.json", json.dumps(dict(id=ident, racines=racines, date=time.time(), vides=vides, nombre=len(ops), etapes=etapes), ensure_ascii=False, indent=1))
+        _ecrire(rep / "plan.json", json.dumps(dict(id=ident, racines=racines, date=time.time(), vides=vides, garder=list(garder), lieu=lieu, nombre=len(ops), etapes=etapes), ensure_ascii=False, indent=1))
         return cls(rep)
 
     @property
@@ -376,7 +376,8 @@ class Execution:
                 pass                                     # simple présentation : sans conséquence
 
     def _retirer_vides(self):
-        ds = {d for n in self.faits for d in self._parents(self.etapes[n]["de"])}
+        garder = {d.lower() for d in self.plan.get("garder", ())}
+        ds = {d for n in self.faits for d in self._parents(self.etapes[n]["de"]) if d.lower() not in garder}
         for d in sorted(ds, key=lambda x: -x.count("\\")):
             try:
                 if os.path.isdir(reel(d)) and not os.listdir(reel(d)):

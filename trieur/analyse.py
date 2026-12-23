@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import contexte, disques, genres, lecture, modeles, natif, pistes, regles, regroupement
+from . import contexte, disques, genres, lecture, lieux, modeles, natif, pistes, regles, regroupement
 from .execution import reel
 from .nommage import Nommeur, valide
 
@@ -71,6 +71,7 @@ class Element:
     voix: tuple | None = None            # langues des pistes audio, lues seulement pour départager des doublons
     multi: bool = False                  # plusieurs langues à l'écoute
     niveau: int = 0                      # dossiers propres à l'œuvre dans « dest », en partant de la fin
+    mere: str = ""                       # dossier mère où il ira, compris dans « dest »
     abime: bool = False                  # début du fichier vide : téléchargement jamais terminé
 
     @property
@@ -109,6 +110,12 @@ class Analyse:
     conseils: list = field(default_factory=list)    # que faire quand la place manque
     volumes: dict = field(default_factory=dict)     # {racine: (volume, libre, total)}
     a_copier: dict = field(default_factory=dict)    # {racine d'arrivée: octets venant d'un autre disque}
+    choisies: int = 0                               # nombre de dossiers choisis ; un dossier d'arrivée peut s'ajouter à la suite
+    arrivee: str = ""                               # dossier d'arrivée désigné par l'utilisateur
+    occupes: set = field(default_factory=set)       # fichiers qui s'y trouvent déjà
+    cible: tuple | None = None                      # (n° de racine, dossier dedans) du dossier d'arrivée
+    meres: dict = field(default_factory=dict)       # {(racine, dossier): dossier mère}
+    gardes: set = field(default_factory=set)        # dossiers mères : jamais retirés, même vides
 
     @property
     def racine(self):
@@ -192,11 +199,12 @@ def _racines(r):
     return [x for x in l if not any(x is not y and dedans(x, y) for y in l)]
 
 
-def analyser(racines, base, memoire=None, reglages=None, liste=None, regarder=True, suivi=lambda t, p: None, accepte=(), versions=None, espaces=None, exclus=()):
+def analyser(racines, base, memoire=None, reglages=None, liste=None, regarder=True, suivi=lambda t, p: None, accepte=(), versions=None, espaces=None, exclus=(), arrivee=("", ())):
     """racines : un dossier ou plusieurs, sur un ou plusieurs disques. liste : inventaires déjà faits, un par racine.
 
     accepte : chemins complets validés malgré un doute ; versions : {chemin complet: principal, etiquette, ecarter ou laisser}.
-    espaces : {racine: (volume, octets libres, total)} à la place de ceux lus sur les disques."""
+    espaces : {racine: (volume, octets libres, total)} à la place de ceux lus sur les disques.
+    arrivee : (dossier où tout ranger, chemins déjà occupés dedans)."""
     corrections = memoire.corrections(base) if memoire else {}
     manuels = memoire.fichiers() if memoire else {}
     n = Nommeur(base, {**(memoire.reglages() if memoire else {}), **(reglages or {})})
@@ -246,10 +254,11 @@ def analyser(racines, base, memoire=None, reglages=None, liste=None, regarder=Tr
             for j in t.fichiers:
                 els[j].oeuvre = i
     a = Analyse(racines, els, oeuvres, n.nommer_oeuvres(oeuvres, els), dossiers, ill)
-    a.accepte, a.versions, a.ignores = set(accepte), dict(versions or {}), ignores
+    a.accepte, a.versions, a.ignores, a.choisies = set(accepte), dict(versions or {}), ignores, len(racines)
+    a.arrivee, a.occupes = arrivee
     if "video" in n.r["types"]:
         _ecouter(els, regarder, memoire, suivi)
-    a.volumes = espaces or {r: (disques.volume(r), *disques.espace(r)) if regarder else (os.path.splitdrive(r)[0], 0, 0) for r in racines}
+    a.volumes = dict(espaces) if espaces else {r: (disques.volume(r), *disques.espace(r)) if regarder else (os.path.splitdrive(r)[0], 0, 0) for r in racines}
     placer(a, base, n, regarder, memoire.regles() if memoire else [], suivi)
     suivi("Terminé", 1.0)
     return a
@@ -348,29 +357,30 @@ def a_laisser(e):
 
 
 def _prefixes(a, n):
-    """(œuvre, racine) -> dossier de catégorie déjà utilisé (« Séries\\Animés »), s'il y en a un."""
+    """(œuvre, racine, dossier mère) -> dossier de catégorie déjà utilisé (« Séries\\Animés »), s'il y en a un."""
     vus = collections.defaultdict(collections.Counter)
     for e in a.elements:
         if e.role != "video" or e.oeuvre is None:
             continue
-        pre, genre = [], None
-        for d in e.dossier.split("\\") if e.dossier else []:
+        pre, genre, mere = [], None, a.meres.get(e.lieu, "")
+        for d in filter(None, e.dossier[len(mere):].split("\\")):
             c = contexte.categorie(d)
             if c not in ("film", "serie"):
                 break
             pre.append(d)
             genre = c
         if pre and (genre == "film") == (e.fiche.episode is None and e.fiche.date is None):
-            vus[(e.oeuvre, e.rac)]["\\".join(pre)] += 1
+            vus[(e.oeuvre, e.rac, mere)]["\\".join(pre)] += 1
     return {o: c.most_common(1)[0][0] for o, c in vus.items()} if n.r["categories"] else {}
 
 
 def placer(a, base, n, regarder=False, mes_regles=(), suivi=lambda t, p: None):
     """Calcule l'état et la destination de chaque élément."""
+    lieux.viser(a, dedans, lambda r: _ignores(r, n.r["ignores"]))
     types = set(n.r["types"])
     classeur = regles.Classeur(mes_regles)
     for e in a.elements:
-        e.dest, e.raison, e.parent, e.etat, e.vers, e.lot, e.regle, e.identique = "", "", None, IGNORE, e.rac, None, "", ""
+        e.dest, e.raison, e.parent, e.etat, e.vers, e.lot, e.regle, e.identique, e.mere = "", "", None, IGNORE, e.rac, None, "", "", ""
         if e.role == "video":
             e.genre = "video"
         if e.ensemble or e.genre == "systeme":
@@ -391,11 +401,14 @@ def placer(a, base, n, regarder=False, mes_regles=(), suivi=lambda t, p: None):
         _identiques(a)
     _doublons(a, n, regarder)
     _repartir(a, n)
+    lieux.choisir(a, base, n.r["lieu"], SUR, IGNORE)
     prefixes = _prefixes(a, n)
     for e in a.elements:
         if e.role == "video" and e.dest and e.genre == "video" and not e.regle:
             f = e.fiche
-            e.dest = n.adapter(e.dest, prefixes.get((e.oeuvre, e.vers), ""), a.racines[e.vers], f.episode is None and not f.date)
+            e.dest = n.adapter(e.dest, prefixes.get((e.oeuvre, e.vers, e.mere), ""), joindre(a.racines[e.vers], e.mere), f.episode is None and not f.date)
+        if e.dest and e.mere:
+            e.dest = e.mere + "\\" + e.dest
     if "video" in types:
         if n.r["multi"]:
             _marquer(a)
@@ -407,6 +420,8 @@ def placer(a, base, n, regarder=False, mes_regles=(), suivi=lambda t, p: None):
     for e in a.elements:
         if e.etat == SUR and e.dest == e.chemin and e.vers == e.rac:
             e.etat = EN_PLACE
+        elif e.etat == SUR and a.cible and e.vers == a.cible[0] and e.dest.lower() in a.occupes:
+            e.etat, e.raison = VERIFIER, "Un autre fichier occupe déjà cette place dans le dossier d'arrivée"
     # Une place occupée par un fichier qui ne bouge pas : on demande. Chaque refus peut en entraîner d'autres.
     pris = {(e.rac, e.chemin.lower()): e for e in a.elements}
     change = True
@@ -642,7 +657,7 @@ def _appliquer_choix(a, els):
 def _repartir(a, n):
     """Réunit sur un seul disque ce qui est éparpillé sur plusieurs."""
     a.conseils = []
-    if len(a.racines) < 2 or n.r["regrouper"] == "non":
+    if a.choisies < 2 or a.cible or n.r["regrouper"] == "non":
         return
     vol = [a.volumes[r][0] for r in a.racines]
     lots, membres = collections.defaultdict(collections.Counter), collections.defaultdict(list)
@@ -743,12 +758,12 @@ def _accompagner(a, n):
             elif par_sous.get((o, s)):                    # .nfo d'une saison entière
                 x = a.elements[par_sous[(o, s)][0]]
                 if x.etat in (SUR, EN_PLACE, DOUBLON) and x.dest:
-                    e.dest, e.etat, e.vers = x.dest.rpartition("\\")[0] + "\\" + e.nom, SUR, x.vers
+                    e.dest, e.etat, e.vers, e.mere = x.dest.rpartition("\\")[0] + "\\" + e.nom, SUR, x.vers, x.mere
                     continue
         if v is None and e.role == "info":                # .nfo au milieu d'une seule œuvre
             ici = [a.elements[i] for i in par_dossier.get(e.lieu, ())]
             if ici and len({x.oeuvre for x in ici}) == 1 and all(x.dest and x.etat in (SUR, EN_PLACE, DOUBLON) for x in ici):
-                e.dest, e.etat, e.vers = ici[0].dest.rpartition("\\")[0] + "\\" + e.nom, SUR, ici[0].vers
+                e.dest, e.etat, e.vers, e.mere = ici[0].dest.rpartition("\\")[0] + "\\" + e.nom, SUR, ici[0].vers, ici[0].mere
                 continue
         if v is None and e.role == "sous-titre" and len(par_dossier.get(e.lieu, ())) == 1:
             v = par_dossier[e.lieu][0]

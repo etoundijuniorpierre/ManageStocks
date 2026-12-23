@@ -14,7 +14,7 @@ def dossier():
 
 REGLAGES = {"langue": "romaji", "modele_serie": "{titre}\\Saison {saison}\\{titre} - S{saison}E{épisode}", "modele_film": "Films\\{titre} ({année})",
             "modele_special": "{titre}\\Spéciaux\\{titre} - {spécial}", "categories": True, "langue_sous_titre": False, "multi": True,
-            "vides": True, "dossiers": [], "types": ["video"], "modeles": {}, "regrouper": "espace", "ignores": [], "affichages": {}}
+            "vides": True, "dossiers": [], "types": ["video"], "modeles": {}, "regrouper": "espace", "ignores": [], "affichages": {}, "lieu": "auto"}
 
 
 class Memoire:

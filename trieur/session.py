@@ -1,10 +1,11 @@
 """Ce que l'interface et la ligne de commande partagent : analyser, corriger, appliquer, annuler."""
+import collections
 import gc
 import json
 import re
 import threading
 
-from . import analyse, disques, execution, memoire, modeles, natif, regles, titres
+from . import analyse, disques, execution, lieux, memoire, modeles, natif, regles, titres
 
 
 class Session:
@@ -16,6 +17,7 @@ class Session:
         self.accepte, self.versions, self.exclus = set(), {}, set()
         self.passe = []                                  # choix de versions précédents, pour revenir en arrière
         self.regarder = True
+        self.arrivee, self.occupes = "", set()           # dossier où tout ranger, s'il est désigné ; vaut pour cette analyse
 
     @property
     def base(self):
@@ -29,6 +31,8 @@ class Session:
 
     # -- analyse
     def analyser(self, racines, suivi=lambda t, p: None, liste=None, regarder=True, espaces=None):
+        if list(racines) != self.racines:
+            self.arrivee, self.occupes = "", set()
         self.racines, self.liste, self.regarder, self.espaces = list(racines), liste, regarder, espaces
         self.accepte, self.versions, self.exclus, self.passe = set(), {}, set(), []
         self.mem.regler("dossiers", self.racines)
@@ -44,10 +48,25 @@ class Session:
                 x = natif.parcourir(r)
                 inv.append(x)
             self._inv = (rs, inv)
+            self.occupes = self._occupes(self.arrivee)
         elif neuf:
             self._inv = (self.racines, self.liste)
-        self.a = analyse.analyser(self._inv[0], self.base, self.mem, None, self._inv[1], self.regarder, suivi, self.accepte, self.versions, self.espaces, self.exclus)
+        self.a = analyse.analyser(self._inv[0], self.base, self.mem, None, self._inv[1], self.regarder, suivi, self.accepte, self.versions, self.espaces, self.exclus, (self.arrivee, self.occupes))
         return self.a
+
+    def _occupes(self, p):
+        """Fichiers déjà présents dans un dossier d'arrivée extérieur aux dossiers choisis : rien ne prendra leur place."""
+        rs = self._inv[0]
+        if not p or any(analyse.dedans(p, r) for r in rs):
+            return set()
+        chez = [r[len(p.rstrip("\\")) + 1:].lower().rstrip("\\") + "\\" for r in rs if analyse.dedans(r, p)]
+        return {x[3].lower() for x in natif.parcourir(p) or () if x[0] == "F" and not x[3].lower().startswith(tuple(chez))}
+
+    def viser(self, p):
+        """Tout ranger dans le dossier p ; « » : dans les dossiers mères ou à la racine, selon le réglage."""
+        self.occupes, self.arrivee = self._occupes(p), p
+        self.a.arrivee, self.a.occupes = self.arrivee, self.occupes
+        self.replacer()
 
     def actualiser(self, suivi=lambda t, p: None):
         """Relit les dossiers en gardant les réponses déjà données. -> (fichiers nouveaux ou modifiés, fichiers disparus)"""
@@ -161,7 +180,14 @@ class Session:
 
     # -- exécution
     def preparer(self):
-        return execution.Execution.creer(self._inv[0], analyse.operations(self.a), self.mem.reglages()["vides"])
+        l = self.lieux()
+        return execution.Execution.creer(self.a.racines, analyse.operations(self.a), self.mem.reglages()["vides"], sorted(self.a.gardes), l[0][0] if l else "")
+
+    def lieux(self):
+        """[(dossier où les séries sont rangées, nombre de fichiers)], le plus rempli d'abord."""
+        a = self.a
+        return collections.Counter(analyse.joindre(a.racines[e.vers], e.mere).rstrip("\\") + ("\\" if not e.mere and lieux.est_disque(a.racines[e.vers]) else "") for e in a.elements
+                                   if e.etat in (analyse.SUR, analyse.EN_PLACE) and e.dest and e.regle != "écarté" and e.role not in ("sous-titre", "info")).most_common()
 
     def appliquer(self, x, **k):
         etat = x.appliquer(**k)

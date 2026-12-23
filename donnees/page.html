@@ -110,6 +110,7 @@ footer>div{max-width:1240px;margin:0 auto;display:flex;gap:12px;align-items:cent
 .pastille{display:inline-block;width:10px;height:22px;border-radius:2px 2px 1px 1px;vertical-align:middle;margin-right:11px}
 .table .lien{font-weight:600;text-align:left}.table .lien:hover{text-decoration:underline}
 .court{padding:12px 18px}.court .ligne{flex-wrap:nowrap}.court .pousse{min-width:0;overflow-wrap:anywhere}
+.lieu{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:16px}.lieu b{font-weight:600}.lieu .ou{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
 .tetiere-r{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .ignores{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex-basis:100%;padding:2px 0 4px}
 .ignore{display:flex;align-items:center;gap:4px;padding:1px 3px 1px 11px;border-radius:99px;background:var(--creux);font-size:13px;max-width:100%}.ignore span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ignore .x{width:24px;height:24px;font-size:15px;border-radius:99px}.ignore .x:hover{background:var(--carte)}
@@ -154,6 +155,7 @@ dialog.cote{margin:0 0 0 auto;height:100vh;max-height:100vh;border-radius:18px 0
 <main id="resultat" hidden><div class="vue">
   <div class="tetiere-r"><div class="pile" style="gap:6px"><h1 id="r-titre"></h1><p class="doux" id="r-sous"></p></div>
     <div class="ligne"><span class="doux petit" id="r-heure"></span><button class="b" id="ignorer">Dossiers ignorés</button><button class="b" id="actualiser" title="Relire les dossiers, en gardant vos réponses (F5)">Actualiser</button></div></div>
+  <div class="lieu" id="lieu"></div>
   <div class="avis" id="conseils" style="margin-top:16px" hidden></div>
   <div class="onglets" role="tablist"><div class="ligne" id="onglets" style="gap:4px"></div><span class="pousse"></span><div class="segments" id="affichage" role="group" aria-label="Façon d'afficher"></div><input type="text" id="filtre" placeholder="Chercher un titre" aria-label="Chercher un titre"></div>
   <div id="contenu"></div>
@@ -192,10 +194,11 @@ function panneau(titre,corps,boutons=[["Fermer"]],{cote,large,sous}={}){
 // ---------- accueil ----------
 async function accueil(){E=await appel("etat");A=E.affichages;ecran("accueil");dessiner()}
 let choix=false;
+async function choisirDossier(titre="Choisissez un dossier à ranger"){if(choix)return "";choix=true;const attente=setTimeout(()=>dire("Windows ouvre la fenêtre de choix. Cela peut prendre quelques secondes."),700);try{return await appel("choisir_dossier",titre)}finally{choix=false;clearTimeout(attente)}}
 function dessiner(){
   const a=E.dossiers.map(d=>d.chemin.toLowerCase());
   const mettre=(l,p="")=>faire(async()=>{const hors=E.dossiers.filter(d=>p&&d.chemin!==p&&(p+"\\").toLowerCase().startsWith(d.chemin.replace(/\\?$/,"\\").toLowerCase()));E.dossiers=await appel("dossiers",l,p);dessiner();if(hors.length)dire(`Seul ce dossier sera analysé : il remplace « ${hors[0].chemin} ».`)});
-  const ch=E.dossiers.map(d=>d.chemin),choisir=()=>faire(async()=>{if(choix)return;choix=true;const attente=setTimeout(()=>dire("Windows ouvre la fenêtre de choix. Cela peut prendre quelques secondes."),700);let p;try{p=await appel("choisir_dossier")}finally{choix=false;clearTimeout(attente)}if(p)await mettre(ch,p)});
+  const ch=E.dossiers.map(d=>d.chemin),choisir=()=>faire(async()=>{const p=await choisirDossier();if(p)await mettre(ch,p)});
   vider($("disques"),E.disques.map(d=>{const mis=a.includes(d.racine.toLowerCase());
     return h("button",{class:"disque","aria-pressed":d.systeme?null:String(mis),onclick:()=>d.systeme?choisir():mettre(mis?ch.filter(x=>x.toLowerCase()!==d.racine.toLowerCase()):[...ch,d.racine])},
       h("strong",{},d.nom+" ("+d.racine.slice(0,2)+")"),h("span",{class:"doux petit"},d.systeme?"Disque de Windows : choisissez un dossier dedans":d.libre+" libres"),h("span",{class:"jauge"+(d.part>.92?" plein":"")},h("i",{style:`width:${Math.round(d.part*100)}%`})))}),
@@ -242,11 +245,15 @@ const maj=async r=>{if(r===undefined)return;R=r;await montrer()};
 const agir=(...a)=>faire(async()=>maj(await appel(...a)));
 const O=()=>[["etagere","Étagère",null],["questions","Questions",R.questions],["doublons","Doublons",R.doublons],["laisses","Pas touchés",R.laisses]];
 const VUES={etagere:[["etagere","Étagère"],["cartes","Cartes"],["liste","Liste"]],questions:[["toutes","Toutes"],["une","Une par une"]],doublons:[["cote","Côte à côte"],["tableau","Tableau"],["resume","Résumé"]],laisses:[["raison","Par raison"],["liste","Liste"]]};
+const ou=()=>R.lieux.length===1?R.lieux[0].chemin:R.lieux.slice(0,3).map(l=>`${l.chemin} (${nb(l.n)})`).join(" ; ")+(R.lieux.length>3?` ; et ${nb(R.lieux.length-3)} autres`:"");
 async function montrer(neuf){
   if((onglet==="questions"&&!R.questions)||(onglet==="doublons"&&!R.doublons&&!R.choisis&&!R.retour))onglet="etagere";
   const q=R.questions,d=R.doublons;
   $("r-titre").textContent=!R.prets&&!q&&!d?(R.en_place?"Tout est déjà rangé.":"Rien à ranger ici."):q?`Presque prêt : ${s(q,"question")} pour vous.`:"Tout est prêt.";
   $("r-sous").textContent=[R.prets?s(R.prets,"fichier")+" à ranger":"",R.en_place?nb(R.en_place)+" déjà en place":"",d?s(d,"doublon")+" à départager":"",R.laisses?nb(R.laisses)+" laissés en place":""].filter(Boolean).join(", ")+"."+(R.copier?` ${R.copier} à copier d'un disque à l'autre.`:"")+(R.illisibles?` ${s(R.illisibles,"dossier")} illisibles.`:"");
+  const lieu=(m,...a)=>()=>{if(m!==R.lieu||a.length)agir("lieu",m,...a)},autre=()=>faire(async()=>{const p=await choisirDossier("Où ranger les fichiers ?");if(p)maj(await appel("lieu","choisi",p))});
+  vider($("lieu"),h("b",{id:"lieu-nom"},"Ranger dans"),h("div",{class:"segments",role:"group","aria-labelledby":"lieu-nom"},(R.disque?[["auto","Automatique","Chaque série reste dans son dossier mère, comme « HIVER 2024 ». Les fourre-tout comme « Nouveau dossier » sont vidés."],["racine","Racine du disque","Tous les dossiers de séries vont à la racine du disque."]]:[["auto","Automatique","Tout reste dans le dossier que vous avez choisi."]]).map(([m,t,aide])=>h("button",{title:aide,"aria-pressed":String(R.lieu===m||!R.disque&&R.lieu==="racine"),onclick:lieu(m)},t)),h("button",{title:"Tout ranger dans un dossier que vous désignez.","aria-pressed":String(R.lieu==="choisi"),onclick:autre},"Un dossier de mon choix")),
+    h("span",{class:"ou doux",title:R.lieux.map(l=>`${l.chemin} : ${s(l.n,"fichier")}`).join("\n")},ou()));
   $("conseils").hidden=!R.conseils.length;vider($("conseils"),R.conseils.map(t=>h("p",{},t)));
   vider($("onglets"),O().map(([k,t,n])=>h("button",{class:"onglet",role:"tab","aria-selected":String(k===onglet),onclick:()=>{onglet=k;faire(()=>montrer())}},t,n?h("span",{class:"nb"+(k==="questions"?" q":"")},nb(n)):null)));
   vider($("affichage"),VUES[onglet].map(([k,t])=>h("button",{"aria-pressed":String(A[onglet]===k),onclick:()=>{if(A[onglet]===k)return;A[onglet]=k;faire(async()=>{await montrer();await appel("affichage",onglet,k)})}},t)));
@@ -337,7 +344,7 @@ async function corriger(i){const f=await faire(()=>appel("fichier",i));if(!f)ret
   panneau("Corriger ce fichier",[h("label",{class:"champ"},h("span",{},"Titre"),t),h("label",{class:"champ"},h("span",{},"C'est un"),y),deux],[["Annuler"],["Corriger",async()=>{const r=await appel("corriger",i,t.value,y.value,a.value,e.value);setTimeout(()=>faire(()=>maj(r)))},"p"]],{sous:f.nom})}
 // ---------- ranger ----------
 $("exporter").onclick=()=>faire(async()=>{const p=await appel("exporter");if(p)dire("Plan enregistré : "+p)});
-$("ranger").onclick=()=>panneau(`Ranger ${s(R.prets,"fichier")} ?`,["Ils seront renommés et déplacés dans leurs dossiers. Aucun fichier n'est écrasé ni supprimé.",R.copier?`${R.copier} seront copiés d'un disque à l'autre, puis vérifiés. Les originaux restent gardés dans « _Originaux transférés » : vous déciderez ensuite de les supprimer ou non.`:null,R.questions||R.doublons?"Les questions et les doublons sans réponse restent où ils sont.":null,"Vous pourrez tout remettre comme avant."].filter(Boolean),[["Pas encore"],["Ranger",()=>{executer("Rangement en cours","ranger")},"p"]]);
+$("ranger").onclick=()=>panneau(`Ranger ${s(R.prets,"fichier")} ?`,[h("p",{},"Dans : ",h("b",{style:"overflow-wrap:anywhere"},ou())),"Ils seront renommés et déplacés dans leurs dossiers. Aucun fichier n'est écrasé ni supprimé.",R.copier?`${R.copier} seront copiés d'un disque à l'autre, puis vérifiés. Les originaux restent gardés dans « _Originaux transférés » : vous déciderez ensuite de les supprimer ou non.`:null,R.questions||R.doublons?"Les questions et les doublons sans réponse restent où ils sont.":null,"Vous pourrez tout remettre comme avant."].filter(Boolean),[["Pas encore"],["Ranger",()=>{executer("Rangement en cours","ranger")},"p"]]);
 async function executer(titre,f,...a){try{bilan(f,await travail(titre,()=>appel(f,...a)))}catch(e){await accueil();dire(e.message)}}
 function bilan(f,x){
   R=null;ecran("fini");const err=x.erreurs.length,an=f==="annuler",li=f==="liberer";
@@ -345,7 +352,7 @@ function bilan(f,x){
   vider($("fini-vue"),h("h1",{},titre),h("p",{class:"doux"},li?"Les originaux déjà copiés ailleurs ont été supprimés.":an?"Chaque fichier a retrouvé son nom et sa place.":x.etat==="interrompu"?`${nb(x.faits)} fichiers sur ${nb(x.total)} sont rangés. Vous pouvez reprendre ou revenir en arrière.`:`${s(x.faits,"fichier")} à leur place.`),
     err?h("div",{class:"carte pile"},h("h3",{},s(err,"fichier")+" non "+(err>1?"traités":"traité")),h("div",{class:"fichiers"},x.erreurs.slice(0,50).map(e=>ligne({avant:e.fichier,note:e.raison,taille:""})))):null,
     x.gardes&&!an?h("div",{class:"avis"},h("p",{},`${x.gardes} d'originaux sont gardés sur leur ancien disque, par sécurité. Quand vous aurez vérifié les copies, vous pourrez libérer cette place.`),h("div",{},h("button",{class:"b",onclick:()=>liberer(x)},"Libérer la place"))):null,
-    h("div",{class:"ligne"},!an&&!li?h("button",{class:"b p g",onclick:()=>faire(()=>appel("ouvrir",x.dossiers[0]))},"Ouvrir le dossier"):null,x.etat==="interrompu"?h("button",{class:"b g",onclick:()=>executer("Rangement en cours","reprendre",x.id)},"Reprendre"):null,
+    h("div",{class:"ligne"},!an&&!li?h("button",{class:"b p g",onclick:()=>faire(()=>appel("ouvrir",x.ouvrir))},"Ouvrir le dossier"):null,x.etat==="interrompu"?h("button",{class:"b g",onclick:()=>executer("Rangement en cours","reprendre",x.id)},"Reprendre"):null,
       x.annulable&&!li?h("button",{class:"b g",onclick:()=>executer("Remise en place","annuler",x.id)},an?"Réessayer":"Tout remettre comme avant"):null,h("button",{class:"b g",onclick:()=>faire(accueil)},"Revenir à l'accueil")))}
 const liberer=x=>panneau("Supprimer les originaux ?",[`${x.gardes} seront supprimés pour de bon. Chaque copie est d'abord comparée à son original ; en cas de différence, l'original est gardé.`,"Cette suppression ne peut pas être annulée."],[["Garder"],["Supprimer les originaux",()=>{executer("Libération de la place","liberer",x.id)},"danger"]]);
 // ---------- historique ----------

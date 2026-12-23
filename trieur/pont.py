@@ -8,7 +8,7 @@ import re
 import sys
 import time
 
-from . import analyse, contexte, disques, en_ligne, execution, genres, modeles, natif, nommage, pistes, regles
+from . import analyse, contexte, disques, en_ligne, execution, genres, lieux, modeles, natif, nommage, pistes, regles
 from .session import Session, exporter
 
 PAGE = 400                                               # lignes envoyées d'un coup
@@ -120,8 +120,8 @@ class Pont:
         self.s.mem.regler("dossiers", l)
         return r
 
-    def choisir_dossier(self):
-        p = self.fenetre.choisir("Choisissez un dossier à ranger") if self.fenetre else ""
+    def choisir_dossier(self, titre="Choisissez un dossier à ranger"):
+        p = self.fenetre.choisir(str(titre)) if self.fenetre else ""
         return os.path.normpath(p) if p else ""
 
     def types(self, l):
@@ -138,7 +138,7 @@ class Pont:
     def actualiser(self):
         """Relit les mêmes dossiers : prend les fichiers ajoutés depuis, garde les réponses déjà données."""
         self._exiger()
-        nouveaux, disparus = self._lire(self.s.racines, lambda: self.s.actualiser(self._suivi))
+        nouveaux, disparus = self._lire(self.s.racines + [self.s.arrivee] * bool(self.s.arrivee), lambda: self.s.actualiser(self._suivi))
         return dict(self.resume(), nouveaux=nouveaux, disparus=disparus)
 
     def _lire(self, l, f):
@@ -155,6 +155,27 @@ class Pont:
         self.heure = time.strftime("%H:%M")
         return r
 
+    def lieu(self, mode, p=""):
+        """Où ranger : « auto » (dossiers mères), « racine », ou « choisi » avec un dossier."""
+        self._exiger()
+        if mode == "choisi":
+            p = os.path.normpath(str(p))
+            if not os.path.isdir(p):
+                raise Demande(f"« {p} » n'est pas accessible.")
+            if m := disques.protege(p):
+                raise Demande(f"« {p} » : {m}")
+            if any(analyse.dedans(p, x) for x in self.s.mem.reglages()["ignores"]):
+                raise Demande(f"« {p} » : vous avez choisi d'ignorer ce dossier.")
+            if {"_doublons", "_originaux transférés"} & set(p.lower().split("\\")):
+                raise Demande("Ce dossier sert à mettre des fichiers de côté. Choisissez-en un autre.")
+        elif mode in ("auto", "racine"):
+            self.s.mem.regler("lieu", mode)
+            p = ""
+        else:
+            raise Demande("Choix inconnu.")
+        self.s.viser(p)
+        return self.resume()
+
     def _refaire(self):
         self.s.refaire()
         return self.resume()
@@ -165,7 +186,8 @@ class Pont:
         r, a = self.s.resume(), self.s.a
         q = self.questions()
         faits = sum(self._choisi(ids) for ids in a.groupes.values())
-        return dict(heure=self.heure, racines=a.racines, choisis=faits, retour=self.s.passe[-1][0] if self.s.passe else "", prets=r["prets"], en_place=r["en_place"], questions=len(q), a_verifier=r["verifier"], doublons=sum(any(a.elements[i].etat == "doublon" for i in ids) for ids in a.groupes.values()),
+        return dict(heure=self.heure, racines=a.racines[:a.choisies], lieu="choisi" if a.cible else self.s.mem.reglages()["lieu"], disque=any(map(lieux.est_disque, a.racines[:a.choisies])),
+                    lieux=[dict(chemin=p, n=n) for p, n in self.s.lieux()], choisis=faits, retour=self.s.passe[-1][0] if self.s.passe else "", prets=r["prets"], en_place=r["en_place"], questions=len(q), a_verifier=r["verifier"], doublons=sum(any(a.elements[i].etat == "doublon" for i in ids) for ids in a.groupes.values()),
                     laisses=r["laisses"], copier=disques.taille(r["copier"]) if r["copier"] else "", conseils=r["conseils"], illisibles=r["illisibles"], total=len(a.elements), disques=len(a.racines) > 1)
 
     def _vers(self, e):
@@ -183,7 +205,10 @@ class Pont:
             return f"o{e.oeuvre}"
         if e.role in ("sous-titre", "info") and e.parent is not None:
             return self._groupe(self.s.a.elements[e.parent])
-        return "d" + "\\".join(e.dest.split("\\")[:-1][:1 if e.regle == "écarté" else 2])
+        if e.regle == "écarté":
+            return "d_Doublons"
+        dedans = e.dest[len(e.mere):].lstrip("\\") if e.mere else e.dest
+        return "d" + "\\".join([e.mere] * bool(e.mere) + dedans.split("\\")[:-1][:2])
 
     def etagere(self, filtre=""):
         """Ce qui est prêt ou déjà en place, une tranche par œuvre ou par dossier."""
@@ -475,7 +500,7 @@ class Pont:
         return dict(self._tri(x), erreurs=[dict(fichier=x.etapes[n]["de"], raison=m) for n, m in list(x.erreurs.items())[:200]])
 
     def _tri(self, x):
-        return dict(id=x.ident, date=time.strftime("%d/%m/%Y à %H:%M", time.localtime(x.plan["date"])), dossiers=x.racines, etat=x.etat, faits=len(x.faits), total=len(x.etapes),
+        return dict(id=x.ident, date=time.strftime("%d/%m/%Y à %H:%M", time.localtime(x.plan["date"])), dossiers=x.racines, ouvrir=x.plan.get("lieu") or x.racines[0], etat=x.etat, faits=len(x.faits), total=len(x.etapes),
                     gardes=disques.taille(x.transferts()[1]) if x.transferts()[1] else "", annulable=bool(x.faits) or x.etat in ("en cours", "interrompu", "annulation"), reprenable=x.etat in ("prêt", "en cours", "interrompu", "partiel"))
 
     def _trouver(self, ident):
