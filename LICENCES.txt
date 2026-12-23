@@ -1,0 +1,13 @@
+Trieur utilise :
+
+- Base de titres (moteur\donnees\titres.xz) : données tirées de « anime-offline-database »
+  (https://github.com/manami-project/anime-offline-database), sous licence Open Database License
+  (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/, contenu sous Database Contents
+  License (DbCL) 1.0. Cette version réduite et compactée reste sous la même licence ODbL 1.0 ;
+  elle est fabriquée par outils\construire_base.py.
+- Python 3.13 (moteur\python313.dll et ses modules) : licence PSF, voir moteur\LICENCE-PYTHON.txt.
+- WebView2, présent dans Windows, pour afficher la fenêtre. Il n'est pas fourni ici.
+- Wikidata, seulement si vous cliquez sur « Chercher sur Internet » : données CC0.
+
+Le petit réseau de neurones qui lit les noms de fichiers (moteur\donnees\lecteur.bin) a été
+entraîné pour ce programme, à partir de noms fabriqués.

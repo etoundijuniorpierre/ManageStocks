@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Trieur</title>
+<style>
+:root{color-scheme:light dark;--mur:#eef2f7;--carte:#fff;--encre:#1b2438;--doux:#55617a;--trait:#d3dbe7;--creux:#e3e9f1;--bleu:#2a4fc4;--sur-bleu:#fff;--bleu-pale:#e4eaff;--ambre:#f2b33d;--ambre-pale:#fff3d9;--corail:#c9472f;--vert:#23775f;--planche:#b9c4d4;--ombre:0 1px 2px #1b243814,0 6px 20px #1b243812;
+--titre:"Bahnschrift","Segoe UI Variable Display","Segoe UI",sans-serif;--corps:"Segoe UI Variable Text","Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root{--mur:#161b26;--carte:#1f2635;--encre:#e9edf5;--doux:#a3aec3;--trait:#343e53;--creux:#2a3345;--bleu:#8aa5ff;--sur-bleu:#111a33;--bleu-pale:#27335a;--ambre:#f2b33d;--ambre-pale:#3a2f16;--corail:#ff8d74;--vert:#62c9aa;--planche:#465169;--ombre:0 1px 2px #0006,0 8px 24px #0005}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--mur);color:var(--encre);font:14.5px/1.5 var(--corps);display:flex;flex-direction:column;overflow:hidden;user-select:none}
+h1,h2,h3{font-family:var(--titre);font-weight:600;line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:34px;letter-spacing:-.01em}h2{font-size:19px}h3{font-size:16px}
+p{margin:0}.doux{color:var(--doux)}.petit{font-size:13px}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;padding:0;text-align:inherit}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--bleu);outline-offset:2px;border-radius:8px}
+.b{padding:8px 14px;border-radius:9px;background:var(--carte);box-shadow:inset 0 0 0 1px var(--trait);white-space:nowrap}
+.b:hover:not(:disabled){background:var(--creux)}
+.b.p{background:var(--bleu);color:var(--sur-bleu);box-shadow:none;font-weight:600}.b.p:hover:not(:disabled){filter:brightness(1.1)}
+.b.g{padding:13px 24px;font-size:16px;border-radius:11px}.b.nu{background:none;box-shadow:none}.b.nu:hover{background:var(--creux)}
+.b.danger{color:var(--corail)}
+input[type=text],select{width:100%;padding:8px 11px;border-radius:8px;border:1px solid var(--trait);background:var(--carte);user-select:text}
+select{width:auto;max-width:100%}
+.ligne{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pousse{flex:1}.pile{display:grid;gap:14px}
+header{display:flex;align-items:center;gap:4px;padding:10px 26px 0}
+.marque{display:flex;align-items:center;gap:10px;font:600 18px var(--titre);margin-right:auto;padding:6px 8px 6px 0;border-radius:8px}
+.marque i{display:flex;align-items:flex-end;gap:2px;height:20px}.marque i b{width:5px;border-radius:1px;background:var(--bleu);height:20px}.marque i b:nth-child(2){background:var(--ambre);height:16px}.marque i b:nth-child(3){background:var(--corail);height:19px;transform:rotate(12deg);transform-origin:0 100%}
+main{flex:1;overflow:auto;padding:18px 26px 28px;scrollbar-gutter:stable}
+.vue{max-width:1240px;margin:0 auto}
+[hidden]{display:none!important}
+/* accueil */
+#accueil .vue{max-width:940px;padding-top:22px}
+#accueil .vue>*+*{margin-top:26px}
+.tetiere{display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end}
+.etal{display:flex;align-items:flex-end;gap:3px;height:154px;padding:0 12px;border-bottom:6px solid var(--planche);border-radius:0 0 3px 3px}
+.etal span{writing-mode:vertical-rl;transform:rotate(180deg);font:600 12px/24px var(--titre);width:24px;padding:8px 0;text-align:right;white-space:nowrap;overflow:hidden;border-radius:1px 1px 3px 3px;background:var(--creux);color:var(--doux);transition:background .25s,height .3s cubic-bezier(.2,.8,.3,1.2);animation:poser2 .5s cubic-bezier(.2,.8,.3,1) backwards;animation-delay:calc(var(--i)*45ms)}
+@keyframes poser2{from{transform:translateY(-40px) rotate(168deg);opacity:0}}
+.disques{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:12px}
+.disque{background:var(--carte);border-radius:14px;padding:15px 16px;box-shadow:var(--ombre);display:grid;gap:5px;align-content:start;border:2px solid transparent;transition:transform .15s}
+.disque:hover{transform:translateY(-2px)}.disque[aria-pressed=true]{border-color:var(--bleu);background:var(--bleu-pale)}
+.disque strong{font:600 17px var(--titre)}
+.jauge{height:7px;border-radius:9px;background:var(--creux);overflow:hidden;margin-top:5px}.jauge i{display:block;height:100%;background:var(--bleu);border-radius:9px}.jauge.plein i{background:var(--corail)}
+.disque.plus{border:2px dashed var(--trait);background:none;box-shadow:none;place-content:center;text-align:center;min-height:98px}
+.choisis{display:grid;gap:8px;margin-top:12px}
+.choisi{display:flex;align-items:center;gap:12px;background:var(--carte);border-radius:10px;padding:8px 8px 8px 14px;box-shadow:inset 0 0 0 1px var(--trait)}
+.choisi span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.puces{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.puce{padding:7px 14px;border-radius:99px;background:var(--carte);box-shadow:inset 0 0 0 1px var(--trait)}
+.puce[aria-pressed=true]{background:var(--encre);color:var(--mur);box-shadow:none}
+.avis{background:var(--ambre-pale);border-radius:12px;padding:13px 16px;display:grid;gap:8px}.avis p+p{margin-top:0}
+/* attente */
+#attente .vue{max-width:560px;padding-top:15vh;display:grid;gap:18px}
+.barre{height:12px;border-radius:9px;background:var(--creux);overflow:hidden}.barre i{display:block;height:100%;width:0;background:var(--bleu);border-radius:9px;transition:width .2s}
+#fait{min-height:3em;overflow-wrap:anywhere}
+/* résultat */
+.onglets{display:flex;gap:4px;margin:20px 0 22px;align-items:center;flex-wrap:wrap}
+.onglet{padding:8px 14px;border-radius:9px;font-weight:600;color:var(--doux)}.onglet:hover{background:var(--creux)}
+.onglet[aria-selected=true]{background:var(--carte);color:var(--encre);box-shadow:var(--ombre)}
+.nb{display:inline-block;min-width:22px;padding:0 7px;margin-left:6px;border-radius:9px;background:var(--creux);font-size:12.5px;text-align:center;font-variant-numeric:tabular-nums}
+.nb.q{background:var(--ambre);color:#2a1d00}
+#filtre{width:230px}
+.rayon+.rayon{margin-top:24px}.rayon h2{margin-bottom:12px}
+.planche{--h:184px;display:flex;flex-wrap:wrap;column-gap:4px;row-gap:26px;padding:0 12px 26px;
+background:repeating-linear-gradient(to bottom,transparent 0 var(--h),var(--planche) var(--h) calc(var(--h) + 7px),color-mix(in srgb,var(--planche) 35%,transparent) calc(var(--h) + 7px) calc(var(--h) + 12px),transparent calc(var(--h) + 12px) calc(var(--h) + 26px))}
+.tranche{height:var(--h);display:flex;align-items:flex-end;transition:transform .18s cubic-bezier(.2,.8,.3,1.2)}
+.tranche:hover,.tranche:focus-visible{transform:translateY(-9px)}
+.tranche>span{display:flex;flex-direction:column;align-items:center;border-radius:3px 3px 1px 1px;padding:13px 0 8px;box-shadow:inset 3px 0 0 #ffffff24,inset -3px 0 0 #0000001f;position:relative;overflow:hidden}
+.tranche>span::before{content:"";position:absolute;top:6px;left:0;right:0;height:3px;background:currentColor;opacity:.45}
+.tranche b{writing-mode:vertical-rl;transform:rotate(180deg);flex:1;min-height:0;font:600 14px/1.1 var(--titre);font-stretch:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.tranche .l2{white-space:normal;font-size:13.5px;max-width:31px}.tranche .l2.gros{font-size:15.5px;max-width:36px}
+.tranche small{font:600 11.5px var(--titre);font-variant-numeric:tabular-nums;margin-top:7px;opacity:.9}
+.arrive .tranche{animation:poser .45s cubic-bezier(.2,.8,.3,1) backwards;animation-delay:calc(var(--i)*7ms)}
+@keyframes poser{from{transform:translateY(-46px);opacity:0}}
+.carte{background:var(--carte);border-radius:14px;padding:18px 20px;box-shadow:var(--ombre)}
+.question{border-left:5px solid var(--ambre);display:grid;gap:12px}
+.pistes{display:flex;flex-wrap:wrap;gap:8px}
+.piste{padding:9px 15px;border-radius:10px;background:var(--bleu-pale);max-width:100%}.piste:hover{box-shadow:inset 0 0 0 2px var(--bleu)}.piste small{display:block;color:var(--doux)}
+.noms{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:13px;color:var(--doux)}.noms li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fichiers{display:grid}.tete-d{padding:14px 0 6px;flex-wrap:nowrap}.tete-d h3{min-width:0;overflow-wrap:anywhere}
+.fichier{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--trait);align-items:center;user-select:text}
+.fichier div{min-width:0;overflow-wrap:anywhere}.fichier .av{color:var(--doux);font-size:13px}.fichier .ap{font-weight:600}.fichier .no{font-size:12.5px;color:var(--doux)}
+.versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:12px}
+.version{border-radius:11px;box-shadow:inset 0 0 0 1px var(--trait);padding:12px 14px;display:grid;gap:6px;align-content:space-between}.version.top{box-shadow:inset 0 0 0 2px var(--vert)}
+.version p{overflow-wrap:anywhere}.sceau{color:var(--vert);font-weight:600;font-size:12.5px}
+.choix{display:grid;gap:6px}.choix label{display:flex;gap:10px;align-items:flex-start}.choix input{margin-top:4px;accent-color:var(--bleu)}
+details{background:var(--carte);border-radius:12px;box-shadow:var(--ombre)}details+details{margin-top:10px}
+summary{padding:13px 18px;cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none;border-radius:12px}summary::before{content:"";width:7px;height:7px;border:solid var(--doux);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}details[open] summary::before{transform:rotate(45deg)}
+details>div{padding:0 18px 12px}
+.vide{text-align:center;padding:60px 20px;color:var(--doux);display:grid;gap:8px;justify-items:center}
+footer{background:var(--carte);border-top:1px solid var(--trait);padding:12px 26px}
+footer>div{max-width:1240px;margin:0 auto;display:flex;gap:12px;align-items:center}
+/* fini */
+#fini .vue{max-width:640px;padding-top:9vh;display:grid;gap:20px}
+/* panneaux */
+dialog{border:0;padding:0;color:inherit;background:var(--carte);border-radius:16px;box-shadow:0 20px 60px #0007;width:min(620px,calc(100vw - 40px));max-height:calc(100vh - 40px);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#0c1220a6}
+dialog.large{width:min(860px,calc(100vw - 40px))}
+dialog.cote{margin:0 0 0 auto;height:100vh;max-height:100vh;border-radius:18px 0 0 18px;width:min(620px,calc(100vw - 60px))}
+.tete{padding:20px 22px 12px;display:flex;gap:12px;align-items:flex-start}.tete>div{flex:1;min-width:0;display:grid;gap:4px}
+.corps{padding:4px 22px 18px;overflow:auto;flex:1}.pied{padding:14px 22px;border-top:1px solid var(--trait);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.x{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:20px;line-height:1}.x:hover{background:var(--creux)}
+.champ{display:grid;gap:5px}.champ>span{font-weight:600}
+.liste{display:grid;gap:2px;max-height:270px;overflow:auto;margin:8px -8px 0}.liste button{padding:8px 10px;border-radius:9px}.liste button:hover{background:var(--creux)}.liste small{color:var(--doux);display:block}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.regle{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--trait)}.regle>div{flex:1;min-width:0}.regle p{overflow-wrap:anywhere}.coupee{opacity:.55}
+#toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:var(--encre);color:var(--mur);padding:12px 18px;border-radius:12px;max-width:min(640px,90vw);box-shadow:0 10px 30px #0006;z-index:9;border:0;margin:0;inset-inline-end:auto;top:auto}
+@media (max-width:820px){.etal{display:none}.tetiere{grid-template-columns:1fr}h1{font-size:27px}main,header,footer{padding-left:16px;padding-right:16px}.deux{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <button class="marque" id="retour" aria-label="Trieur, revenir à l'accueil"><i aria-hidden="true"><b></b><b></b><b></b></i>Trieur</button>
+  <button class="b nu" id="m-regles">Mes règles</button><button class="b nu" id="m-historique">Historique</button><button class="b nu" id="m-reglages">Réglages</button>
+</header>
+<main id="accueil"><div class="vue">
+  <div class="avis" id="interrompu" hidden></div>
+  <div class="tetiere"><div class="pile" style="gap:8px"><h1>Que voulez-vous ranger ?</h1><p class="doux">Choisissez un disque ou un dossier, ou plusieurs à la fois. Rien ne bouge sans votre accord.</p></div><div class="etal" id="etal" aria-hidden="true"></div></div>
+  <div><div class="disques" id="disques"></div><div class="choisis" id="choisis"></div></div>
+  <div><h2>Quels fichiers ?</h2><div class="puces" id="types" role="group" aria-label="Types de fichiers"></div><p class="doux petit" id="types-aide" style="margin-top:10px"></p></div>
+  <div class="ligne" style="gap:16px"><button class="b p g" id="analyser">Analyser</button><span class="doux" id="analyser-aide"></span></div>
+</div></main>
+<main id="attente" hidden><div class="vue">
+  <h1 id="attente-titre"></h1><div class="barre" role="progressbar" aria-labelledby="attente-titre"><i id="barre"></i></div><p class="doux" id="fait" aria-live="off"></p>
+  <div><button class="b" id="arreter">Arrêter</button></div>
+</div></main>
+<main id="resultat" hidden><div class="vue">
+  <div class="pile" style="gap:6px"><h1 id="r-titre"></h1><p class="doux" id="r-sous"></p></div>
+  <div class="avis" id="conseils" style="margin-top:16px" hidden></div>
+  <div class="onglets" role="tablist"><div class="ligne" id="onglets" style="gap:4px"></div><span class="pousse"></span><input type="text" id="filtre" placeholder="Chercher un titre" aria-label="Chercher un titre"></div>
+  <div id="contenu"></div>
+</div></main>
+<footer id="bas" hidden><div><span class="doux" id="bas-texte"></span><span class="pousse"></span><button class="b" id="exporter">Enregistrer le plan</button><button class="b p g" id="ranger"></button></div></footer>
+<main id="fini" hidden><div class="vue" id="fini-vue"></div></main>
+<div id="toast" role="alert" popover="manual"></div>
+<script>
+"use strict";
+const $=i=>document.getElementById(i), nb=n=>Number(n).toLocaleString("fr-FR"), s=(n,m,p)=>nb(n)+" "+(n>1?(p||m+"s"):m);
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a||{})){if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="class")e.className=v;else if(v===true)e.setAttribute(k,"");else if(v!==false&&v!=null)k==="value"?e.value=v:k==="checked"?e.checked=v:e.setAttribute(k,v)}e.append(...c.flat(9).filter(x=>x!=null&&x!==false));return e};
+const vider=(e,...c)=>e.replaceChildren(...c.flat(9).filter(x=>x!=null&&x!==false));
+// ---------- échanges avec le programme ----------
+const attentes=new Map;let num=0;
+const poster=m=>window.chrome?.webview?.postMessage(JSON.stringify(m));
+const appel=(f,...a)=>new Promise((ok,non)=>{attentes.set(++num,[ok,non]);poster({n:num,f,a})});
+window.chrome?.webview?.addEventListener("message",e=>{const m=JSON.parse(e.data);if(m.evt)return evts[m.evt]?.(m);const x=attentes.get(m.n);attentes.delete(m.n);if(x)"e"in m?x[1](new Error(m.e)):x[0](m.r)});
+let minuteur;const dire=t=>{const e=$("toast");e.textContent=t;if(e.matches(":popover-open"))e.hidePopover();e.showPopover();clearTimeout(minuteur);minuteur=setTimeout(()=>e.hidePopover(),Math.max(4000,t.length*75))};
+const faire=async f=>{try{return await f()}catch(e){dire(e.message)}};
+const evts={suivi(m){$("fait").textContent=m.texte;$("barre").style.width=Math.round(m.part*100)+"%"},
+  fermer(){panneau("Un rangement est en cours",["Vous pouvez l'arrêter proprement. Au prochain lancement, vous pourrez le reprendre ou tout remettre comme avant."],[["Arrêter et fermer",()=>poster({f:"quitter"})],["Continuer le rangement",null,"p"]])}};
+// ---------- écrans ----------
+let R=null,onglet="etagere",E=null;
+const ecran=n=>{for(const x of["accueil","attente","resultat","fini"])$(x).hidden=x!==n;$("bas").hidden=n!=="resultat";for(const x of["m-regles","m-historique","m-reglages","retour"])$(x).disabled=n==="attente"};
+const travail=async(titre,f)=>{$("attente-titre").textContent=titre;$("fait").textContent="";$("barre").style.width="0";$("arreter").disabled=false;$("arreter").textContent="Arrêter";ecran("attente");return f()};
+$("arreter").onclick=()=>{poster({f:"arreter"});$("arreter").disabled=true;$("arreter").textContent="Arrêt après le fichier en cours…"};
+// ---------- fenêtres ----------
+function panneau(titre,corps,boutons=[["Fermer"]],{cote,large,sous}={}){
+  const d=h("dialog",{class:cote?"cote":large?"large":"","aria-label":titre});
+  const fermer=()=>d.close();
+  d.append(h("div",{class:"tete"},h("div",{},h("h2",{},titre),sous?h("p",{class:"doux"},sous):null),h("button",{class:"x","aria-label":"Fermer",onclick:fermer},"×")),
+    h("div",{class:"corps pile"},corps.map?.(x=>typeof x==="string"?h("p",{},x):x)??corps));
+  if(boutons.length)d.append(h("div",{class:"pied"},boutons.map(([t,f,c])=>h("button",{class:"b "+(c||""),onclick:async()=>{if(!f)return fermer();const r=await faire(async()=>{const v=await f();return v===undefined?true:v});if(r!==undefined&&r!==false)fermer()}},t))));
+  d.addEventListener("close",()=>d.remove());d.addEventListener("click",e=>{if(e.target===d&&cote)fermer()});
+  document.body.append(d);d.showModal();(d.querySelector(".corps input[type=text]")||d.querySelector(".pied .p")||d.querySelector(".pied button"))?.focus();return d}
+// ---------- accueil ----------
+async function accueil(){E=await appel("etat");ecran("accueil");dessiner()}
+function dessiner(){
+  const a=E.dossiers.map(d=>d.chemin.toLowerCase());
+  const mettre=l=>faire(async()=>{E.dossiers=await appel("dossiers",l);dessiner()});
+  const ch=E.dossiers.map(d=>d.chemin),choisir=()=>faire(async()=>{const p=await appel("choisir_dossier");if(p)await mettre([...ch,p])});
+  vider($("disques"),E.disques.map(d=>{const mis=a.includes(d.racine.toLowerCase());
+    return h("button",{class:"disque","aria-pressed":d.systeme?null:String(mis),onclick:()=>d.systeme?choisir():mettre(mis?ch.filter(x=>x.toLowerCase()!==d.racine.toLowerCase()):[...ch,d.racine])},
+      h("strong",{},d.nom+" ("+d.racine.slice(0,2)+")"),h("span",{class:"doux petit"},d.systeme?"Disque de Windows : choisissez un dossier dedans":d.libre+" libres"),h("span",{class:"jauge"+(d.part>.92?" plein":"")},h("i",{style:`width:${Math.round(d.part*100)}%`})))}),
+    h("button",{class:"disque plus",onclick:choisir},h("strong",{},"Choisir un dossier"),h("span",{class:"doux petit"},"Téléchargements, Vidéos…")));
+  vider($("choisis"),E.dossiers.map(d=>h("div",{class:"choisi"},h("span",{title:d.chemin},d.chemin),h("span",{class:"doux petit"},d.libre+" libres"),h("button",{class:"x","aria-label":"Retirer "+d.chemin,onclick:()=>mettre(ch.filter(x=>x!==d.chemin))},"×"))));
+  vider($("types"),E.types.map(t=>h("button",{class:"puce","aria-pressed":String(t.actif),title:t.aide,onclick:()=>faire(async()=>{t.actif=!t.actif;await appel("types",E.types.filter(x=>x.actif).map(x=>x.id));dessiner()})},t.nom)));
+  const et=$("etal");if(!et.children.length)et.append(...E.types.map((t,i)=>h("span",{style:"--i:"+i},t.nom)));
+  E.types.forEach((t,i)=>{const x=et.children[i].style,[f,c]=TEINTES[[0,3,1,4,6,9,2,8,7,5][i%10]];x.background=t.actif?f:"";x.color=t.actif?c:"";x.height=Math.max(86+i*17%22,t.nom.length*6.3+18)+(t.actif?8:0)+"px"});
+  const actifs=E.types.filter(t=>t.actif);
+  $("types-aide").textContent=actifs.length?actifs.map(t=>t.nom+(t.aide?" : "+t.aide:"")).join(". ")+". Le reste n'est pas touché.":"Seules vos règles serviront : le reste n'est pas touché.";
+  $("analyser").disabled=!E.dossiers.length;$("analyser-aide").textContent=E.dossiers.length?"L'analyse lit seulement les noms. Tout se passe sur cet ordinateur.":"Choisissez d'abord un disque ou un dossier.";
+  const x=E.interrompu;$("interrompu").hidden=!x;
+  if(x)vider($("interrompu"),h("p",{},h("b",{},"Un rangement n'est pas terminé. "),`Celui du ${x.date} s'est arrêté à ${nb(x.faits)} fichiers sur ${nb(x.total)}.`),h("div",{class:"ligne"},x.reprenable?h("button",{class:"b p",onclick:()=>executer("Rangement en cours","reprendre",x.id)},"Reprendre"):null,h("button",{class:"b",onclick:()=>executer("Remise en place","annuler",x.id)},"Tout remettre comme avant")));
+}
+$("retour").onclick=()=>faire(accueil);
+$("analyser").onclick=lancer;
+async function lancer(){try{R=await travail("Je regarde vos fichiers",()=>appel("analyser"));onglet=R.prets||!R.questions?"etagere":"questions";$("filtre").value="";ecran("resultat");await montrer(true)}catch(e){await accueil();dire(e.message)}}
+// ---------- résultat ----------
+const maj=async r=>{if(r===undefined)return;R=r;await montrer()};
+const agir=(...a)=>faire(async()=>maj(await appel(...a)));
+const O=()=>[["etagere","Étagère",null],["questions","Questions",R.questions],["doublons","Doublons",R.doublons],["laisses","Pas touchés",R.laisses]];
+async function montrer(neuf){
+  if((onglet==="questions"&&!R.questions)||(onglet==="doublons"&&!R.doublons))onglet="etagere";
+  const q=R.questions,d=R.doublons;
+  $("r-titre").textContent=!R.prets&&!q&&!d?(R.en_place?"Tout est déjà rangé.":"Rien à ranger ici."):q?`Presque prêt : ${s(q,"question")} pour vous.`:"Tout est prêt.";
+  $("r-sous").textContent=[R.prets?s(R.prets,"fichier")+" à ranger":"",R.en_place?nb(R.en_place)+" déjà en place":"",d?s(d,"doublon")+" à départager":"",R.laisses?nb(R.laisses)+" laissés en place":""].filter(Boolean).join(", ")+"."+(R.copier?` ${R.copier} à copier d'un disque à l'autre.`:"")+(R.illisibles?` ${s(R.illisibles,"dossier")} illisibles.`:"");
+  $("conseils").hidden=!R.conseils.length;vider($("conseils"),R.conseils.map(t=>h("p",{},t)));
+  vider($("onglets"),O().map(([k,t,n])=>h("button",{class:"onglet",role:"tab","aria-selected":String(k===onglet),onclick:()=>{onglet=k;faire(()=>montrer())}},t,n?h("span",{class:"nb"+(k==="questions"?" q":"")},nb(n)):null)));
+  $("filtre").hidden=onglet!=="etagere";
+  $("ranger").disabled=!R.prets;$("ranger").textContent=R.prets?`Ranger ${s(R.prets,"fichier")}`:"Rien à ranger";
+  $("bas-texte").textContent=q||d?"Ce qui est en question reste où il est.":"";
+  const c=$("contenu");await vues[onglet](c,neuf)}
+let att;$("filtre").oninput=()=>{clearTimeout(att);att=setTimeout(()=>faire(()=>vues.etagere($("contenu"))),180)};
+const TEINTES=[["#27408b","#fff"],["#f2b33d","#2a1d00"],["#b93f29","#fff"],["#23705d","#fff"],["#6a4c93","#fff"],["#dfe5ee","#1b2438"],["#4a5a80","#fff"],["#dd93ab","#2b0f1a"],["#566f2b","#fff"],["#2b6a92","#fff"]];
+const hache=t=>{let n=7;for(const c of t)n=(n*31+c.codePointAt(0))>>>0;return n};
+const vues={
+async etagere(c,neuf){
+  const l=await appel("etagere",$("filtre").value);if(onglet!=="etagere")return;
+  if(!l.length)return vider(c,h("div",{class:"vide"},h("h2",{},$("filtre").value?"Aucun titre ne correspond.":"L'étagère est vide."),h("p",{},$("filtre").value?"Essayez un mot plus court.":"Répondez aux questions, ou cochez d'autres types de fichiers à l'accueil.")));
+  const r=new Map;l.forEach(x=>r.set(x.rayon,[...(r.get(x.rayon)||[]),x]));let i=0,av=-1;
+  vider(c,[...r].map(([n,x])=>h("section",{class:"rayon"+(neuf?" arrive":"")},h("h2",{},n," ",h("span",{class:"nb"},nb(x.length))),h("div",{class:"planche"},x.map(o=>{
+    const k=hache(o.titre);let z=k%TEINTES.length;if(z===av)z=(z+3)%TEINTES.length;av=z;const [f,t]=TEINTES[z],w=Math.round(Math.min(74,30+Math.sqrt(o.n)*4.2)),q=o.titre+", "+s(o.n,o.quoi);
+    return h("button",{class:"tranche",style:`--i:${Math.min(i++,90)}`,title:q,"aria-label":q,onclick:()=>faire(()=>detail(o))},h("span",{style:`background:${f};color:${t};width:${w}px;height:${148+k%37}px`},h("b",{class:w>=42&&o.titre.length>16?"l2"+(w>50?" gros":""):"",style:w>50&&o.titre.length<=16?"font-size:17px":""},o.titre),h("small",{},nb(o.n))))})))))},
+async questions(c){
+  const l=await appel("questions");
+  vider(c,h("div",{class:"pile"},l.map(q=>{
+    const g="o",o=q.fichiers[0],rep=(...a)=>agir("repondre",q.id,...a),noms=h("ul",{class:"noms"},q.fichiers.slice(0,3).map(f=>h("li",{title:f.avant},f.avant)),q.n>3?h("li",{},`et ${nb(q.n-3)} autres`):null);
+    const laisser=h("button",{class:"b nu",onclick:()=>rep("laisser")},"Laisser en place"),saison=o.video&&o.episode?h("button",{class:"b",onclick:()=>changerSaison({question:q.id},q.n)},"Choisir la saison"):null,autre=q.titre?h("button",{class:"b",onclick:()=>choisirTitre("n"+o.i,q.titre,q.n)},"Chercher un autre titre"):null;
+    if(q.genre==="titre")return h("article",{class:"carte question"},h("div",{},h("h2",{},`« ${q.titre} », est-ce la même œuvre que…`),h("p",{class:"doux"},s(q.n,"fichier"))),
+      h("div",{class:"pistes"},q.pistes.map(p=>h("button",{class:"piste",onclick:()=>rep("piste",p.p)},h("b",{},p.texte+(p.annee?` (${p.annee})`:"")),p.autre?h("small",{},p.autre):null))),noms,h("div",{class:"ligne"},h("button",{class:"b",onclick:()=>rep("distincte")},`Non, garder « ${q.titre} »`),autre,laisser));
+    if(q.genre==="numero")return h("article",{class:"carte question"},h("div",{},h("h2",{},q.titre?`« ${q.titre} » : quel épisode est-ce ?`:"Qu'est-ce que c'est ?"),h("p",{class:"doux"},q.raison)),h("div",{class:"fichiers"},q.fichiers.map(f=>h("div",{class:"fichier"},h("span"),h("div",{},f.avant),h("button",{class:"b",onclick:()=>corriger(f.i)},"Préciser")))),q.n>q.fichiers.length?h("p",{class:"doux petit"},`et ${nb(q.n-q.fichiers.length)} autres`):null,h("div",{class:"ligne"},laisser));
+    return h("article",{class:"carte question"},h("div",{},h("h2",{},"Ce rangement est-il bon ?"),h("p",{class:"doux"},q.raison)),h("div",{class:"fichiers"},q.fichiers.slice(0,4).map(f=>ligne(f))),q.n>4?h("p",{class:"doux petit"},`et ${nb(q.n-4)} autres`):null,
+      h("div",{class:"ligne"},h("button",{class:"b p",onclick:()=>rep("oui")},"Oui, c'est bon"),o.video&&q.n===1?h("button",{class:"b",onclick:()=>corriger(o.i)},"Corriger"):null,saison,o.video?autre:null,laisser))})))},
+async doublons(c){
+  const l=await appel("doublons");const lire=()=>c.querySelector("input[name=autres]:checked").value;
+  const opt=(v,t,a,k)=>h("label",{},h("input",{type:"radio",name:"autres",value:v,checked:k}),h("span",{},h("b",{},t),h("br"),h("span",{class:"doux petit"},a)));
+  const choisi=c.querySelector("input[name=autres]:checked")?.value||"ecarter";
+  vider(c,h("div",{class:"pile"},h("div",{class:"carte pile"},h("div",{},h("h2",{},"Que faire des versions en trop ?"),h("p",{class:"doux"},"Rien n'est supprimé.")),
+    h("div",{class:"choix"},opt("ecarter","Les mettre de côté","Dans un dossier « _Doublons », sur le même disque.",choisi==="ecarter"),opt("etiquette","Garder toutes les versions","Chacune porte son équipe et sa qualité. Utile pour une VF et une VOSTFR.",choisi==="etiquette"),opt("laisser","Les laisser où elles sont","Seule la version choisie est rangée.",choisi==="laisser")),
+    h("div",{},h("button",{class:"b p",onclick:()=>agir("versions",null,null,lire())},`Garder la meilleure version partout (${nb(l.total)})`))),
+    l.groupes.map(g=>h("article",{class:"carte"},h("h3",{},g.titre),h("div",{class:"versions"},g.versions.map((v,i)=>h("div",{class:"version"+(i?"":" top")},h("div",{},i?null:h("p",{class:"sceau"},"Version conseillée"),h("p",{},h("b",{},[v.resolution,v.equipe,v.taille].filter(Boolean).join(", "))),h("p",{class:"petit"},v.nom),h("p",{class:"doux petit"},v.dossier+(v.identique?" (copie identique)":""))),h("div",{},h("button",{class:"b",onclick:()=>agir("versions",g.cle,v.i,lire())},"Garder celle-ci"))))))),
+    l.total>l.groupes.length?h("p",{class:"doux"},`Et ${nb(l.total-l.groupes.length)} autres, affichés au fur et à mesure.`):null))},
+async laisses(c){
+  const l=await appel("laisses");
+  vider(c,l.length?l.map(r=>{const z=h("div");let lu=false;
+    return h("details",{ontoggle:e=>{if(e.target.open&&!lu){lu=true;faire(()=>remplir(z,d=>appel("laisses",r.raison,d)))}}},h("summary",{},h("span",{class:"pousse"},r.raison),r.type?h("button",{class:"b",onclick:e=>{e.preventDefault();faire(async()=>{await appel("ajouter_type",r.type).then(maj)})}},"Les classer aussi"):null,h("span",{class:"nb"},nb(r.n))),z)}):h("div",{class:"vide"},h("h2",{},"Tout a été pris en compte.")))}
+};
+function ligne(f,{coche,action}={}){return h("div",{class:"fichier"},coche||h("span"),h("div",{},f.apres&&f.apres!==f.avant?[h("div",{class:"ap"},f.apres),h("div",{class:"av"},f.avant)]:h("div",{},f.avant),f.note?h("div",{class:"no"},f.note):null),action||h("span",{class:"doux petit"},f.taille))}
+async function remplir(z,lire,options={}){
+  const l=h("div",{class:"fichiers"}),choix=new Set,barre=h("div",{class:"ligne",style:"padding:10px 0 4px"}),b=h("button",{class:"b",disabled:true,onclick:()=>regle(null,[...choix])},"Toujours ranger ce genre de fichier");
+  let n=0,autres=false,dernier=null;const plus=h("button",{class:"b",onclick:()=>faire(suite)},"Voir la suite");
+  async function suite(){const r=await lire(n);n+=r.lignes.length;
+    l.append(...r.lignes.flatMap(f=>{const a=f.role==="autre";autres||=a;const k=f.apres.lastIndexOf("\\"),dos=f.apres.slice(0,k),tete=options.dossiers&&dos!==dernier?[h("div",{class:"ligne tete-d"},h("h3",{class:"pousse"},dos||"À la racine"),f.video&&f.episode?h("button",{class:"b nu petit",onclick:()=>{options.fermer?.();changerSaison({groupe:options.groupe,dossier:dos},0)}},"Changer la saison"):null)]:[];dernier=dos;if(options.dossiers&&f.apres!==f.avant)f={...f,apres:f.apres.slice(k+1)};return [...tete,ligne(f,{coche:a?h("input",{type:"checkbox","aria-label":"Prendre "+f.avant+" comme exemple",onchange:e=>{e.target.checked?choix.add(f.i):choix.delete(f.i);b.disabled=!choix.size}}):null,action:options.corriger&&f.video?h("button",{class:"b",onclick:()=>{options.fermer?.();corriger(f.i)}},"Corriger"):null})]}));
+    plus.hidden=n>=r.total;if(autres&&!b.isConnected)barre.append(b,h("span",{class:"doux petit"},"Cochez quelques exemples : l'IA rangera pareil ceux qui leur ressemblent."))}
+  await suite();vider(z,barre,l,plus)}
+async function detail(o){
+  const z=h("div"),série=o.id[0]==="o";let d;const f=()=>d.close();
+  d=panneau(o.titre,[z],[...(o.bouge?[["Laisser en place",async()=>maj(await appel("laisser",o.id)),"nu"]]:[]),...(série?[["C'est un autre titre",()=>{setTimeout(()=>choisirTitre(o.id,o.titre,o.n))}]]:[]),["Fermer",null,"p"]],{cote:true,sous:s(o.n,o.quoi)+(o.saisons>1?`, ${o.saisons} saisons`:"")+", "+o.taille+(o.bouge?"":". Déjà en place.")});
+  await remplir(z,n=>appel("detail",o.id,n),{corriger:true,fermer:f,dossiers:true,groupe:o.id})}
+function choisirTitre(g,titre,n){
+  let choix=null;const i=h("input",{type:"text",value:titre,"aria-label":"Titre"}),l=h("div",{class:"liste"});let d;
+  const poser=v=>faire(async()=>{const r=await appel("nommer",g,v.genre,v.valeur);d.close();await maj(r)});
+  const afficher=(r,vide)=>vider(l,r.length?r.map(v=>h("button",{onclick:()=>poser(v)},v.texte,v.aide?h("small",{},v.aide):null)):h("p",{class:"doux",style:"padding:8px 10px"},vide));
+  const chercher=()=>faire(async()=>afficher(await appel("chercher",i.value),"Aucun titre proche dans la base. Vous pouvez garder votre texte."));
+  let t;i.oninput=()=>{clearTimeout(t);t=setTimeout(chercher,220)};i.onkeydown=e=>{if(e.key==="Enter")poser({genre:"nom",valeur:i.value})};
+  const net=h("button",{class:"b",onclick:()=>faire(async()=>{net.disabled=true;net.textContent="Recherche…";try{afficher(await appel("internet",i.value),"Aucun film ni série de ce nom sur Wikidata.")}finally{net.disabled=false;net.textContent="Chercher sur Internet"}})},"Chercher sur Internet");
+  d=panneau("Quel est le bon titre ?",[i,h("div",{},h("h3",{},"Titres proches"),l),h("div",{class:"ligne"},net,h("span",{class:"doux petit"},"Seul ce titre est envoyé, au site Wikidata."))],[["Annuler"],["Utiliser mon texte",async()=>{const r=await appel("nommer",g,"nom",i.value);setTimeout(()=>faire(()=>maj(r)))},"p"]],{sous:`Vaut pour ${n>1?"les "+nb(n)+" fichiers":"ce fichier"} et pour les prochaines fois.`});
+  i.select();chercher()}
+function changerSaison(ou,n){
+  const i=h("input",{type:"text",inputmode:"numeric",placeholder:"2","aria-label":"Numéro de la saison",style:"width:110px"});
+  panneau("Quelle saison ?",[i],[["Annuler"],["Mettre dans cette saison",async()=>{const r=await appel("changer_saison",i.value,ou.groupe??null,ou.dossier??null,ou.question??null);setTimeout(()=>faire(()=>maj(r)))},"p"]],{sous:ou.dossier?"Vaut pour tous les épisodes de « "+ou.dossier+" »":"Vaut pour "+(n>1?"les "+nb(n)+" fichiers de cette question":"ce fichier")+". Les numéros d'épisode ne changent pas."})}
+async function corriger(i){const f=await faire(()=>appel("fichier",i));if(!f)return;
+  const t=h("input",{type:"text",value:f.titre}),y=h("select",{},[["episode","Épisode"],["film","Film"],["special","Spécial"],["ova","OVA"]].map(([v,x])=>h("option",{value:v},x))),a=h("input",{type:"text",inputmode:"numeric",value:f.saison}),e=h("input",{type:"text",inputmode:"decimal",value:f.episode});y.value=f.type;
+  const deux=h("div",{class:"deux"},h("label",{class:"champ"},h("span",{},"Saison"),a),h("label",{class:"champ"},h("span",{},"Épisode"),e)),voir=()=>deux.hidden=y.value==="film";y.onchange=voir;voir();
+  panneau("Corriger ce fichier",[h("label",{class:"champ"},h("span",{},"Titre"),t),h("label",{class:"champ"},h("span",{},"C'est un"),y),deux],[["Annuler"],["Corriger",async()=>{const r=await appel("corriger",i,t.value,y.value,a.value,e.value);setTimeout(()=>faire(()=>maj(r)))},"p"]],{sous:f.nom})}
+// ---------- ranger ----------
+$("exporter").onclick=()=>faire(async()=>{const p=await appel("exporter");if(p)dire("Plan enregistré : "+p)});
+$("ranger").onclick=()=>panneau(`Ranger ${s(R.prets,"fichier")} ?`,["Ils seront renommés et déplacés dans leurs dossiers. Aucun fichier n'est écrasé ni supprimé.",R.copier?`${R.copier} seront copiés d'un disque à l'autre, puis vérifiés. Les originaux restent gardés dans « _Originaux transférés » : vous déciderez ensuite de les supprimer ou non.`:null,R.questions||R.doublons?"Les questions et les doublons sans réponse restent où ils sont.":null,"Vous pourrez tout remettre comme avant."].filter(Boolean),[["Pas encore"],["Ranger",()=>{executer("Rangement en cours","ranger")},"p"]]);
+async function executer(titre,f,...a){try{bilan(f,await travail(titre,()=>appel(f,...a)))}catch(e){await accueil();dire(e.message)}}
+function bilan(f,x){
+  R=null;ecran("fini");const err=x.erreurs.length,an=f==="annuler",li=f==="liberer";
+  const titre=li?"La place est libérée.":an?(x.etat==="annulé"?"Tout est revenu comme avant.":"Tout n'a pas pu être remis."):x.etat==="interrompu"?"Rangement arrêté.":err?"C'est rangé, sauf quelques fichiers.":"C'est rangé.";
+  vider($("fini-vue"),h("h1",{},titre),h("p",{class:"doux"},li?"Les originaux déjà copiés ailleurs ont été supprimés.":an?"Chaque fichier a retrouvé son nom et sa place.":x.etat==="interrompu"?`${nb(x.faits)} fichiers sur ${nb(x.total)} sont rangés. Vous pouvez reprendre ou revenir en arrière.`:`${s(x.faits,"fichier")} à leur place.`),
+    err?h("div",{class:"carte pile"},h("h3",{},s(err,"fichier")+" non "+(err>1?"traités":"traité")),h("div",{class:"fichiers"},x.erreurs.slice(0,50).map(e=>ligne({avant:e.fichier,note:e.raison,taille:""})))):null,
+    x.gardes&&!an?h("div",{class:"avis"},h("p",{},`${x.gardes} d'originaux sont gardés sur leur ancien disque, par sécurité. Quand vous aurez vérifié les copies, vous pourrez libérer cette place.`),h("div",{},h("button",{class:"b",onclick:()=>liberer(x)},"Libérer la place"))):null,
+    h("div",{class:"ligne"},!an&&!li?h("button",{class:"b p g",onclick:()=>faire(()=>appel("ouvrir",x.dossiers[0]))},"Ouvrir le dossier"):null,x.etat==="interrompu"?h("button",{class:"b g",onclick:()=>executer("Rangement en cours","reprendre",x.id)},"Reprendre"):null,
+      x.annulable&&!li?h("button",{class:"b g",onclick:()=>executer("Remise en place","annuler",x.id)},an?"Réessayer":"Tout remettre comme avant"):null,h("button",{class:"b g",onclick:()=>faire(accueil)},"Revenir à l'accueil")))}
+const liberer=x=>panneau("Supprimer les originaux ?",[`${x.gardes} seront supprimés pour de bon. Chaque copie est d'abord comparée à son original ; en cas de différence, l'original est gardé.`,"Cette suppression ne peut pas être annulée."],[["Garder"],["Supprimer les originaux",()=>{executer("Libération de la place","liberer",x.id)},"danger"]]);
+// ---------- historique ----------
+$("m-historique").onclick=()=>faire(async()=>{const l=await appel("historique");let d;const puis=(...a)=>{d.close();executer(...a)};
+  d=panneau("Historique",[l.length?h("div",{},l.map(x=>h("div",{class:"regle"},h("div",{},h("p",{},h("b",{},x.date),`, ${x.etat}`),h("p",{class:"doux petit"},`${nb(x.faits)} fichiers sur ${nb(x.total)}. ${x.dossiers.join(", ")}`+(x.gardes?`. ${x.gardes} d'originaux gardés.`:"")),
+    h("div",{class:"ligne",style:"margin-top:8px"},x.annulable?h("button",{class:"b",onclick:()=>puis("Remise en place","annuler",x.id)},"Tout remettre comme avant"):null,x.reprenable?h("button",{class:"b",onclick:()=>puis("Rangement en cours","reprendre",x.id)},"Reprendre"):null,x.gardes?h("button",{class:"b danger",onclick:()=>{d.close();liberer(x)}},"Libérer la place"):null,h("button",{class:"b nu",onclick:()=>faire(async()=>{const r=await appel("detail_tri",x.id);panneau("Détail du "+x.date,[h("div",{class:"fichiers"},r.map(f=>ligne({...f,taille:""})))],[["Fermer"]],{large:true})})},"Voir le détail")))))):h("div",{class:"vide"},h("h3",{},"Aucun rangement pour l'instant."),h("p",{},"Chaque rangement apparaîtra ici, et vous pourrez l'annuler."))],[["Fermer"]],{large:true})});
+// ---------- réglages ----------
+$("m-reglages").onclick=()=>faire(async()=>{const r=await appel("reglages"),la=h("select",{},Object.entries(r.langues).map(([v,t])=>h("option",{value:v},t))),di=h("select",{},[["espace","Réunir sur le disque qui a le plus de place"],["copies","Réunir en copiant le moins possible"],["non","Ne rien changer de disque"],...r.dossiers.map(p=>[p,"Toujours réunir sur "+p])].map(([v,t])=>h("option",{value:v},t)));la.value=r.langue;di.value=r.regrouper;
+  const mo={},champ=m=>{const i=h("input",{type:"text",value:m.valeur,spellcheck:"false"}),a=h("span",{class:"doux petit"});mo[m.id]=i;let t;const voir=()=>faire(async()=>{const x=await appel("apercu",m.id,i.value);a.textContent=x.ok?"Exemple : "+x.texte:x.texte;a.style.color=x.ok?"":"var(--corail)"});i.oninput=()=>{clearTimeout(t);t=setTimeout(voir,200)};voir();return h("label",{class:"champ"},h("span",{},m.nom),i,a)};
+  const co={},c=(k,t)=>h("label",{},co[k]=h("input",{type:"checkbox",checked:r[k]}),h("span",{},t));
+  panneau("Réglages",[h("label",{class:"champ"},h("span",{},"Langue des titres"),la),h("label",{class:"champ"},h("span",{},"Séries éparpillées sur plusieurs disques"),di),r.modeles.slice(0,3).map(champ),
+    h("details",{style:"box-shadow:inset 0 0 0 1px var(--trait)"},h("summary",{},"Noms des autres fichiers"),h("div",{class:"pile"},r.modeles.slice(3).map(champ))),
+    h("div",{class:"choix"},c("categories","Garder les dossiers de catégorie déjà présents, comme « Animés » ou « Séries »"),c("langue_sous_titre","Toujours écrire la langue dans le nom des sous-titres"),c("vides","Retirer les dossiers devenus vides")),r.exe?h("div",{},h("button",{class:"b",onclick:()=>faire(async()=>{await appel("raccourci");dire("Raccourci posé sur le Bureau.")})},"Mettre un raccourci sur le Bureau")):null].filter(Boolean),
+    [["Annuler"],["Enregistrer",async()=>{const x=await appel("regler",{langue:la.value,regrouper:di.value,modeles:Object.fromEntries(Object.entries(mo).map(([k,i])=>[k,i.value])),...Object.fromEntries(Object.entries(co).map(([k,i])=>[k,i.checked]))});if(x&&R)setTimeout(()=>faire(()=>maj(x)));dire("Réglages enregistrés.")},"p"]],{large:true})});
+// ---------- règles ----------
+$("m-regles").onclick=()=>faire(regles);
+async function regles(){const r=await appel("regles");let d;const ordre=ids=>faire(async()=>{const x=await appel("ordre_regles",ids);d.close();if(x&&R)await maj(x);await regles()}),ids=r.regles.map(x=>x.id),puis=(f)=>{d.close();f()};
+  d=panneau("Mes règles",[r.regles.length?h("div",{},r.regles.map((x,i)=>h("div",{class:"regle"+(x.active?"":" coupee")},h("div",{},h("p",{},h("b",{},x.nom),x.active?"":" (coupée)"),h("p",{class:"doux petit"},x.modele),h("p",{class:"doux petit"},[x.mots.slice(0,4).join(", "),x.extensions.join(", "),x.exemples?s(x.exemples,"exemple"):""].filter(Boolean).join(" ; "))),
+      i?h("button",{class:"b nu",title:"Cette règle passe avant la précédente",onclick:()=>ordre(ids.map((y,j)=>j===i-1?ids[i]:j===i?ids[i-1]:y))},"Monter"):null,h("button",{class:"b",onclick:()=>puis(()=>regle(x))},"Modifier"),h("button",{class:"b nu danger",onclick:()=>ordre(ids.filter(y=>y!==x.id))},"Supprimer")))):h("p",{class:"doux"},"Aucune règle. Choisissez-en une toute prête, ou écrivez la vôtre."),
+    r.pretes.length?h("div",{},h("h3",{},"Règles toutes prêtes"),h("div",{class:"puces"},r.pretes.map(p=>h("button",{class:"puce",onclick:()=>faire(async()=>{const x=await appel("regle",{nom:p.nom,modele:p.modele,genres:["document"],mots:p.mots});d.close();if(x&&R)await maj(x);await regles()})},"+ "+p.nom)))):null],
+    [["Fermer"],["Écrire une règle",()=>{setTimeout(()=>regle(null))},"p"]],{large:true,sous:"Une règle dit quels fichiers ranger, et où. La première qui convient l'emporte."})}
+async function regle(x,exemples=[]){const r=await appel("regles");x||={nom:"",modele:"Documents\\Ma catégorie\\{nom}",genres:["document"],extensions:[],mots:[],dossier:"",active:true};
+  const v=h("input",{type:"text",value:x.nom,placeholder:"Factures"}),m=h("input",{type:"text",value:x.mots.join(", "),placeholder:"facture, invoice, reçu"}),e=h("input",{type:"text",value:x.extensions.join(", "),placeholder:"pdf, docx"}),o=h("input",{type:"text",value:x.dossier,placeholder:"Téléchargements"}),p=h("input",{type:"text",value:x.modele,spellcheck:"false"}),a=h("span",{class:"doux petit"}),ac=h("input",{type:"checkbox",checked:x.active}),g=new Set(x.genres);
+  const voir=()=>{const l=r.genres.filter(y=>!g.size||g.has(y.id));a.textContent="Champs possibles : "+l[0].champs.filter(c=>l.every(y=>y.champs.includes(c))).map(c=>`{${c}}`).join("  ")};voir();
+  const coupe=i=>i.value.split(",").map(y=>y.trim()).filter(Boolean),ch=(t,i,z)=>h("label",{class:"champ"},h("span",{},t),i,z);
+  panneau(x.id?"Modifier la règle":"Nouvelle règle",[ch("Nom",v),exemples.length?h("p",{class:"avis"},`${s(exemples.length,"fichier")} en exemple. L'IA rangera de la même façon ceux qui leur ressemblent ; les mots sont facultatifs.`):null,ch("Mots à reconnaître, dans le nom ou le texte",m),h("div",{class:"deux"},ch("Extensions (facultatif)",e),ch("Seulement dans le dossier (facultatif)",o)),ch("Ranger dans",p,a),
+    h("div",{},h("b",{},"Types de fichiers concernés"),h("div",{class:"puces"},r.genres.map(y=>{const b=h("button",{class:"puce","aria-pressed":String(g.has(y.id)),onclick:()=>{g.has(y.id)?g.delete(y.id):g.add(y.id);b.setAttribute("aria-pressed",g.has(y.id));voir()}},y.nom);return b}))),x.id?h("div",{class:"choix"},h("label",{},ac,h("span",{},"Règle active"))):null].filter(Boolean),
+    [["Annuler"],["Enregistrer la règle",async()=>{const y=await appel("regle",{id:x.id,nom:v.value,modele:p.value,genres:[...g],extensions:coupe(e),mots:coupe(m),dossier:o.value,active:ac.checked},exemples);if(y&&R)setTimeout(()=>faire(()=>maj(y)));dire("Règle enregistrée.")},"p"]],{large:true})}
+faire(accueil);
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+# Trieur
+
+Range et renomme les fichiers d'un ou de plusieurs disques, avec une petite IA qui tourne sur l'ordinateur. Rien n'est envoyé sur Internet.
+
+## Ouvrir l'application
+
+Le dossier `livrable\Trieur` contient `Trieur.exe`. Il suffit de double-cliquer dessus : pas d'installation, et Python n'est pas nécessaire.
+Ce dossier n'est pas dans le dépôt Git. Pour le fabriquer : `python outils\construire_application.py` (Windows, Python 3.13 et g++).
+Pour l'utiliser ailleurs, copiez **tout** le dossier `Trieur` (ou décompressez `Trieur.zip`).
+
+- Il faut Windows 10 ou 11, avec WebView2 (déjà présent dans Windows 11).
+- La première ouverture peut prendre jusqu'à une minute : l'antivirus examine un programme qu'il ne connaît pas. Ensuite, deux à trois secondes.
+- Le programme n'est pas signé. Sur un autre ordinateur, Windows peut afficher un avertissement.
+
+## Utiliser
+
+1. Choisissez un disque ou un dossier, ou plusieurs.
+2. Cochez les types de fichiers à ranger (séries et films, livres, documents, photos, musique…).
+3. Cliquez sur **Analyser**. Rien ne bouge.
+4. Regardez l'étagère. Cliquez sur un titre pour voir l'avant et l'après, ou pour corriger. Répondez aux questions.
+5. Cliquez sur **Ranger**. Vous pourrez tout remettre comme avant, tout de suite ou plus tard dans **Historique**.
+
+Vos corrections sont retenues pour les fois suivantes.
+
+| Situation | Ce que fait Trieur |
+|---|---|
+| Un nom n'est pas clair | Il pose une question. Le fichier reste où il est tant que vous n'avez pas répondu. |
+| Même épisode en double | Il conseille la meilleure version. Les autres peuvent être mises de côté, gardées ou laissées. Aucune n'est supprimée. |
+| Saison 1 hors dossier, saisons mélangées, dossiers « 2 », « 2nd season », « Saion 3 » | Chaque épisode va dans son `Saison 01`, `Saison 02`… Si la saison n'est pas sûre, il pose la question et votre réponse vaut pour tout le groupe. |
+| Sous-titres et fiches `.nfo` | Ils suivent leur vidéo et prennent son nom. |
+| Série éparpillée sur plusieurs disques | Il la réunit sur le disque qui a le plus de place. Il copie, vérifie, puis garde l'original dans `_Originaux transférés`. |
+| Pas assez de place | Il dit combien il manque et quoi faire. |
+| Arrêt en plein travail | Au prochain lancement, il propose de reprendre ou de tout remettre. |
+
+**Mes règles** : dites quels fichiers ranger et où, avec des mots (« facture, reçu ») ou en cochant quelques exemples dans **Pas touchés**.
+
+## En ligne de commande
+
+Depuis ce dossier, avec Python 3.13 :
+
+```
+python -m trieur                                  ouvre l'application
+python -m trieur "D:\Mon dossier" --plan plan.csv  écrit le plan, ne déplace rien
+python -m trieur --annuler dernier                 annule le dernier rangement
+```
+
+## Limites connues
+
+- La base de titres contient surtout de l'animation (27 198 séries). Un film ou une série occidentale est reconnu par la forme de son nom, pas par la base.
+- Les titres anglais et français viennent d'une base qui n'indique pas la langue. Quelques-uns sont des traductions peu connues. Le japonais romanisé est le choix le plus fiable.
+- Un arc qui porte son propre titre (« Kimetsu no Yaiba : Yuukaku-hen ») a son propre dossier. Pour en faire une saison, utilisez **Changer la saison**, puis **C'est un autre titre**.
+- Un titre court identique à celui d'un animé peut être confondu avec lui (« Angel », par exemple).
+
+## Pour modifier le programme
+
+- `trieur\` : le programme. `donnees\` : le réseau de neurones, la base de titres et la page de l'interface. `noyau\` : la partie C++.
+- `noyau\compiler.bat` recompile `trieur\calcul.dll` (g++ nécessaire).
+- `python outils\construire_application.py` refait `livrable\`.
+- `python -X utf8 -m unittest discover -s tests` lance les tests. Trois d'entre eux demandent une liste personnelle de noms, non publiée ; sans elle, ils sont passés.
+- Vos réglages et l'historique sont dans `.trieur-video`, dans votre dossier utilisateur.
+
+Licences : voir `LICENCES.txt`.

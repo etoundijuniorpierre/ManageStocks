@@ -1,0 +1,890 @@
+"""Tests automatiques, sur des arborescences factices créées dans le dossier temporaire.
+
+    python -X utf8 -m unittest discover -s tests
+"""
+import json
+import os
+import random
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ICI = Path(__file__).resolve().parent
+sys.path[:0] = [str(ICI.parent), str(ICI)]
+_TMP = tempfile.mkdtemp(prefix="trieur-tests-")
+os.environ["TRIEUR_VIDEO_DONNEES"] = str(Path(_TMP) / "reglages")
+
+import lire_conventions
+import mesurer
+try:
+    import verite                                       # liste personnelle, non publiée
+except ImportError:
+    verite = None
+from trieur import analyse, disques, en_ligne, execution, genres, lecture, modeles, nommage, pont, regles, session, titres
+from trieur.memoire import Memoire
+
+MKV = b"\x1a\x45\xdf\xa3"
+BASE = titres.BaseTitres()
+
+
+def tearDownModule():
+    shutil.rmtree(_TMP, ignore_errors=True)
+
+
+class Disque(unittest.TestCase):
+    """Fournit un disque factice et la comparaison avant / après."""
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp(dir=_TMP))
+
+    def creer(self, *noms, contenu=None):
+        for n in noms:
+            p = self.d / n
+            os.makedirs(execution.reel(p.parent), exist_ok=True)
+            with open(execution.reel(p), "wb") as f:
+                f.write(contenu if contenu is not None else MKV + n.encode("utf-8"))
+
+    def photo(self):
+        """{chemin: contenu} et dossiers, pour prouver que rien n'est perdu."""
+        f, ds, r = {}, set(), execution.reel(self.d)
+        for dp, dn, fn in os.walk(r):
+            for x in dn:
+                ds.add(os.path.relpath(os.path.join(dp, x), r))
+            for x in fn:
+                p = os.path.join(dp, x)
+                with open(p, "rb") as g:
+                    f[os.path.relpath(p, r)] = (g.read(), os.stat(p).st_mtime_ns)
+        return f, ds
+
+    def analyser(self, **k):
+        return analyse.analyser(self.d, BASE, **k)
+
+    def trier(self, a=None):
+        x = execution.Execution.creer(self.d, analyse.operations(a or self.analyser()))
+        x.appliquer()
+        return x
+
+    def p(self, rel):
+        return str(self.d / rel)
+
+    def dest(self, a):
+        return {e.chemin: e.dest for e in a.elements}
+
+    def etat(self, a):
+        return {e.chemin: e.etat for e in a.elements}
+
+
+class Lecture(unittest.TestCase):
+    @unittest.skipUnless((ICI / "donnees" / "noms_reels.txt").exists(), "liste personnelle, non publiée")
+    def test_noms_reels(self):
+        """Saison et épisode des vraies vidéos du disque."""
+        v = [Path(x).stem if x.lower().endswith(verite.VIDEO) else x for x in (l.rsplit("\\", 1)[-1] for l in verite.videos())]
+        faux = []
+        for n, f in zip(v, lecture.lire(v)):
+            x = verite.attendu(n)
+            if f.episode != x["episode"] or (f.saison or 1) != (x["saison"] or 1):
+                faux.append(n)
+        self.assertEqual(faux, [])
+        self.assertGreater(len(v), 1700)
+
+    def test_autres_conventions(self):
+        self.assertEqual(lire_conventions.erreurs(), [])
+
+    def test_filing_for_love(self):
+        a, b = lecture.lire(["Watch Filing for Love Episode 12 Finale English Sub - KissAsian", "Filing.for.Love.2026.E09"])
+        self.assertEqual((a.titre, a.episode), ("Filing for Love", "12"))
+        self.assertEqual((b.titre, b.episode, b.annee), ("Filing for Love", "9", 2026))
+
+    def test_noms_etranges(self):
+        for n in ("", " ", "....", "[]", "1", "2026", "S01E01", "é" * 300, "\u202e abc", "a\tb\nc", "😀 - 03", "\ud800x - 01"):
+            lecture.lire([n])
+
+
+class Regroupement(Disque):
+    def oeuvres(self, *noms):
+        self.creer(*noms)
+        a = self.analyser()
+        return a, {e.chemin: e.oeuvre for e in a.elements}
+
+    def separes(self, x, y):
+        a, o = self.oeuvres(x, y)
+        self.assertNotEqual(o[x], o[y])
+        self.assertNotEqual(a.noms[o[x]], a.noms[o[y]])
+
+    def reunis(self, *noms):
+        a, o = self.oeuvres(*noms)
+        self.assertEqual(len(set(o.values())), 1, [(n, a.noms[i]) for n, i in o.items()])
+
+    def test_filing_for_love(self):
+        """Cas imposé : fichiers et dossiers, avec et sans extension."""
+        A, B = "Watch Filing for Love Episode 12 Finale English Sub - KissAsian", "Filing.for.Love.2026.E09"
+        for cas in ([A + ".mp4", B + ".mkv"], [A, B], [A + "\\video.mkv", B + "\\" + B + ".mkv"], [A + "\\" + A, B + "\\1.mkv"]):
+            with self.subTest(cas=cas):
+                self.setUp()
+                self.creer(*cas)
+                a = self.analyser()
+                self.assertEqual(set(self.etat(a).values()), {analyse.SUR}, [(e.chemin, e.raison) for e in a.elements])
+                d = self.dest(a)
+                self.assertRegex(d[cas[0]], r"^Filing for Love( \(2026\))?\\Saison 01\\Filing for Love( \(2026\))? - S01E12\.(mkv|mp4)$")
+                self.assertRegex(d[cas[1]], r"S01E09\.mkv$")
+                self.assertEqual(d[cas[0]].split("\\")[0], d[cas[1]].split("\\")[0])
+
+    def test_langues(self):
+        self.reunis("[SubsPlease] Boku no Hero Academia - 01 (1080p).mkv", "My.Hero.Academia.S01E02.1080p.WEB-DL.mkv")
+        self.setUp()
+        self.reunis("Shingeki no Kyojin - 01.mkv", "Attack on Titan S01E02.mkv", "L'Attaque des Titans S01E03 VOSTFR.mkv")
+
+    def test_faux_positifs(self):
+        for x, y in (("Naruto - 01.mkv", "Naruto Shippuden - 01.mkv"),
+                     ("Bungou Stray Dogs - 01.mkv", "Bungou Stray Dogs Wan! - 01.mkv"),
+                     ("Dragon Ball - 01.mkv", "Dragon Ball Z - 01.mkv"),
+                     ("Fullmetal Alchemist - 01.mkv", "Fullmetal Alchemist Brotherhood - 01.mkv"),
+                     ("Fruits Basket (2001) - 01.mkv", "Fruits Basket (2019) - 01.mkv"),
+                     ("Hunter x Hunter (1999) - 01.mkv", "Hunter x Hunter (2011) - 01.mkv"),
+                     ("One Piece - 0900.mkv", "ONE.PIECE.2023.S01E01.1080p.mkv"),
+                     ("The Boys S01E01.mkv", "The Boyz S01E01.mkv")):
+            with self.subTest(x=x, y=y):
+                self.setUp()
+                self.separes(x, y)
+
+    @unittest.skipUnless((ICI / "donnees" / "noms_reels.txt").exists(), "liste personnelle, non publiée")
+    def test_disque_reel(self):
+        _, r, erreurs, _, separees = mesurer.mesurer(BASE)
+        self.assertGreaterEqual(r["sur_juste"] / r["sur"], 0.995, erreurs)
+        self.assertLessEqual(len(separees), 4, separees)
+
+
+class Plan(Disque):
+    def test_noms_windows(self):
+        v = nommage.valide
+        self.assertEqual(v("Re:Zero: a/b?"), "Re-Zero - a-b")
+        self.assertEqual(v("CON"), "_CON")
+        self.assertEqual(v("fin..."), "fin")
+        self.assertEqual(v("???"), "Sans titre")
+        self.assertLessEqual(len(v("mot " * 100)), nommage.LONGUEUR)
+
+    def test_accompagnants(self):
+        self.creer("Mushishi - 03.mkv", "Mushishi - 03.fr.srt", "Mushishi - 03.nfo", "livre.epub", "app.py", "archive.rar")
+        a = self.analyser()
+        d, e = self.dest(a), self.etat(a)
+        self.assertEqual(d["Mushishi - 03.fr.srt"], "Mushishi\\Saison 01\\Mushishi - S01E03.srt")     # exactement le nom de la vidéo
+        self.assertEqual(d["Mushishi - 03.nfo"], "Mushishi\\Saison 01\\Mushishi - S01E03.nfo")
+        for x in ("livre.epub", "app.py", "archive.rar"):
+            self.assertEqual((d[x], e[x]), ("", analyse.IGNORE))
+
+    def test_sous_titres(self):
+        """Plusieurs langues, autre convention de nom, autre dossier : toujours le nom de l'épisode."""
+        self.creer("Mushishi - 03.mkv", "Mushishi - 03.fr.srt", "Mushishi - 03.en.srt", "Mushishi - 03.fr.forced.srt",
+                   "[X] Mushishi - 04 [1080p].mkv", "subs\\Mushishi S01E04 VOSTFR.ass",
+                   "Mushishi S01E05.mkv", "Mushishi S01E05_track3_[eng].srt", "Mushishi S01E05_track4_[eng].srt")
+        d = self.dest(self.analyser())
+        p = "Mushishi\\Saison 01\\Mushishi - S01E0"
+        self.assertEqual([d[x] for x in ("Mushishi - 03.fr.srt", "Mushishi - 03.en.srt", "Mushishi - 03.fr.forced.srt", "subs\\Mushishi S01E04 VOSTFR.ass",
+                                         "Mushishi S01E05_track3_[eng].srt", "Mushishi S01E05_track4_[eng].srt")],
+                         [p + x for x in ("3.fr.srt", "3.en.srt", "3.fr.forced.srt", "4.ass", "5.eng.srt", "5.eng.2.srt")])
+        self.trier()
+        self.assertEqual(analyse.operations(self.analyser()), [])
+
+    def test_doublons(self):
+        n = ["[AAA] Mushishi - 03 [720p].mkv", "[BBB] Mushishi - 03 [1080p].mkv"]
+        self.creer(*n)
+        a = self.analyser()
+        self.assertEqual(set(self.etat(a).values()), {analyse.DOUBLON})
+        self.assertEqual(analyse.operations(a), [])      # rien ne bouge sans choix
+        a = self.analyser(versions={self.p(n[0]): "etiquette", self.p(n[1]): "principal"})
+        self.assertEqual(self.dest(a), {n[0]: "Mushishi\\Saison 01\\Mushishi - S01E03 [AAA 720p].mkv", n[1]: "Mushishi\\Saison 01\\Mushishi - S01E03.mkv"})
+        a = self.analyser(versions={self.p(n[0]): "laisser", self.p(n[1]): "principal"})
+        self.assertEqual([o[0] for o in analyse.operations(a)], [self.p(n[1])])
+
+    def test_copie_identique(self):
+        self.creer("Mushishi - 03.mkv", "Mushishi - 03_1.mkv", contenu=MKV + b"x" * 5000)
+        self.assertTrue(all("identique" in e.raison for e in self.analyser().elements))
+
+    def test_place_occupee(self):
+        """Un dossier déjà rangé contient cet épisode sous une autre extension ou le même nom."""
+        self.creer("Mushishi\\Saison 01\\Mushishi - S01E03.mkv", "[X] Mushishi - 03.mkv")
+        a = self.analyser()
+        self.assertEqual(analyse.operations(a), [])
+
+    @unittest.skipUnless((ICI / "donnees" / "noms_reels.txt").exists(), "liste personnelle, non publiée")
+    def test_deja_range(self):
+        """Trier deux fois ne change plus rien, dans les vrais noms du disque."""
+        noms = [l for l in (ICI / "donnees" / "noms_reels.txt").read_text(encoding="utf-8").splitlines() if l]
+        a = analyse.analyser("X:\\", BASE, liste=mesurer.liste_factice(noms), regarder=False)
+        a = analyse.analyser("X:\\", BASE, liste=mesurer.liste_factice(noms), regarder=False, versions={a.elements[i].cle: "etiquette" for ids in a.groupes.values() for i in ids})
+        rangs = [e.dest for e in a.elements if e.etat == analyse.SUR and e.dest]
+        self.assertGreater(len(rangs), 1690)
+        b = analyse.analyser("X:\\", BASE, liste=mesurer.liste_factice(rangs), regarder=False)
+        self.assertEqual([(e.chemin, e.dest, e.raison) for e in b.elements if e.etat not in (analyse.EN_PLACE, analyse.VERIFIER)], [])
+
+    def test_corrections_retenues(self):
+        m = Memoire(self.d / "m.sqlite3")
+        self.d = self.d / "v"
+        self.creer("Zorglub Machin - 01.mkv", "Truc Bidule - 02.mkv")
+        a = self.analyser(memoire=m)
+        self.assertEqual(len(set(self.dest(a)[x].split("\\")[0] for x in self.dest(a))), 2)
+        m.corriger_titre(analyse.cle_titre("Truc Bidule", None), "nom", "Zorglub Machin")
+        m.corriger_titre(analyse.cle_titre("Zorglub Machin", None), "nom", "Zorglub Machin")
+        m.corriger_fichier("Zorglub Machin - 01.mkv", os.path.getsize(self.d / "Zorglub Machin - 01.mkv"), 2, "7", None)
+        d = self.dest(self.analyser(memoire=m))
+        self.assertEqual(d["Truc Bidule - 02.mkv"], "Zorglub Machin\\Saison 01\\Zorglub Machin - S01E02.mkv")
+        self.assertEqual(d["Zorglub Machin - 01.mkv"], "Zorglub Machin\\Saison 02\\Zorglub Machin - S02E07.mkv")
+        m.db.close()
+
+
+class Execution(Disque):
+    NOMS = ["[X] Mushishi - 01.mkv", "sac\\Mushishi - 02.mkv", "sac\\Mushishi - 02.srt", "Bleach S01E05.mp4", "notes.txt", "sac2\\livre.epub", "sac2\\Naruto S01E06.mp4"]
+
+    def test_tri_puis_annulation(self):
+        self.creer(*self.NOMS)
+        (self.d / "vide au départ").mkdir()
+        avant = self.photo()
+        x = self.trier()
+        self.assertEqual(x.etat, "terminé")
+        f, ds = self.photo()
+        self.assertIn("Mushishi\\Saison 01\\Mushishi - S01E02.srt", f)
+        self.assertIn("notes.txt", f)
+        self.assertIn("sac2\\livre.epub", f)
+        self.assertNotIn("sac", ds)                      # vidé par le tri
+        self.assertIn("vide au départ", ds)              # pas vidé par nous
+        self.assertEqual(sorted(v for v in f.values()), sorted(v for v in avant[0].values()))
+        self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
+        self.assertEqual(self.photo(), avant)
+
+    def test_reprise_a_chaque_instant(self):
+        """Coupure brutale à chaque appel à rename, avant puis après : reprise ou annulation toujours justes."""
+        vrai = os.rename
+
+        class Coupure(BaseException):
+            pass
+
+        for apres in (False, True):
+            for k in range(6):
+                for suite in ("reprendre", "annuler"):
+                    with self.subTest(apres=apres, k=k, suite=suite):
+                        self.setUp()
+                        self.creer(*self.NOMS)
+                        avant = self.photo()
+                        x = execution.Execution.creer(self.d, analyse.operations(self.analyser()))
+                        n, total = [0], len(x.etapes)
+                        if k >= total:
+                            continue
+
+                        def coupe(a, b):
+                            n[0] += 1
+                            if n[0] == k + 1:
+                                if apres:
+                                    vrai(a, b)
+                                raise Coupure
+                            vrai(a, b)
+                        os.rename = coupe
+                        try:
+                            with self.assertRaises(Coupure):
+                                x.appliquer()
+                        finally:
+                            os.rename = vrai
+                        with open(x.rep / "journal.jsonl", "ab") as f:
+                            f.write(b'{"g": "fa')               # ligne coupée
+                        y = execution.Execution(x.rep)
+                        self.assertEqual(y.etat, "en cours")
+                        if suite == "reprendre":
+                            self.assertEqual(y.appliquer(), "terminé")
+                            self.assertEqual(sorted(self.photo()[0].values()), sorted(avant[0].values()))
+                            y = execution.Execution(x.rep)
+                        self.assertEqual(y.annuler(), "annulé")
+                        self.assertEqual(self.photo(), avant)
+
+    def ops(self, *couples):
+        r = []
+        for a, b in couples:
+            t, d = execution._etat(execution.reel(self.d / a))
+            r.append((str(self.d / a), str(self.d / b), t, d))
+        return r
+
+    def test_echange_et_chaine(self):
+        self.creer("a.mkv", "b.mkv", "c.mkv", "1.mkv", "2.mkv")
+        avant = self.photo()
+        x = execution.Execution.creer(self.d, self.ops(("a.mkv", "b.mkv"), ("b.mkv", "c.mkv"), ("c.mkv", "a.mkv"), ("1.mkv", "2.mkv"), ("2.mkv", "3.mkv")))
+        self.assertEqual(x.appliquer(), "terminé")
+        f = self.photo()[0]
+        self.assertEqual(f["b.mkv"], avant[0]["a.mkv"])
+        self.assertEqual(f["a.mkv"], avant[0]["c.mkv"])
+        self.assertEqual(f["3.mkv"], avant[0]["2.mkv"])
+        x.annuler()
+        self.assertEqual(self.photo(), avant)
+
+    def test_jamais_ecraser(self):
+        self.creer("a.mkv")
+        x = execution.Execution.creer(self.d, self.ops(("a.mkv", "S\\b.mkv")))
+        self.creer("S\\b.mkv")                          # arrivé après l'analyse
+        avant = self.photo()
+        self.assertEqual(x.appliquer(), "partiel")
+        self.assertIn("occupée", x.erreurs[0])
+        self.assertEqual(self.photo()[0], avant[0])
+        with self.assertRaises(execution.ErreurPlan):
+            execution.ordonner([("X:\\a", "X:\\c", 1, 1), ("X:\\b", "X:\\C", 1, 1)])
+
+    def test_fichier_change_disparu_ouvert(self):
+        self.creer("a.mkv", "b.mkv", "c.mkv", "d.mkv")
+        x = execution.Execution.creer(self.d, self.ops(*[(n + ".mkv", "S\\" + n + ".mkv") for n in "abcd"]))
+        self.creer("a.mkv", contenu=b"autre chose")
+        os.remove(self.d / "b.mkv")
+        with open(self.d / "c.mkv", "rb"):
+            self.assertEqual(x.appliquer(), "partiel")
+        self.assertEqual(set(x.erreurs), {0, 1, 2})
+        self.assertTrue((self.d / "S" / "d.mkv").exists())
+        y = execution.Execution(x.rep)                   # fichier refermé : la reprise le range
+        y.appliquer()
+        self.assertTrue((self.d / "S" / "c.mkv").exists())
+
+    def test_disque_debranche(self):
+        self.creer("a.mkv")
+        x = execution.Execution.creer(self.d, self.ops(("a.mkv", "S\\a.mkv")))
+        os.rename(self.d, str(self.d) + "-parti")
+        with self.assertRaises(execution.ErreurPlan):
+            x.appliquer()
+
+    def test_casse_et_chemins_longs(self):
+        long = "x" * 120 + "\\" + "y" * 120 + "\\Mushishi - 04.mkv"
+        self.creer("MUSHISHI\\saison 01\\Mushishi - S01E03.mkv", long)
+        avant = self.photo()
+        x = self.trier()
+        self.assertEqual(x.etat, "terminé")
+        self.assertEqual(set(self.photo()[0]), {"Mushishi\\Saison 01\\Mushishi - S01E03.mkv", "Mushishi\\Saison 01\\Mushishi - S01E04.mkv"})
+        x.annuler()
+        self.assertEqual(self.photo(), avant)
+
+    def test_chemins_hors_du_dossier(self):
+        for p in ("C:\\Windows\\x.mkv", str(self.d) + "\\..\\x.mkv", str(self.d) + "-autre\\x.mkv"):
+            with self.assertRaises(execution.ErreurPlan):
+                execution.Execution.creer(self.d, [(str(self.d / "a.mkv"), p, 1, 1)])
+
+
+class PlusieursDisques(Disque):
+    """Deux ou trois dossiers traités comme des disques différents, place libre simulée."""
+
+    def setUp(self):
+        Disque.setUp(self)
+        self.r = [str(self.d / x) for x in ("E", "F", "G")]
+        for x in self.r:
+            os.mkdir(x)
+        self.libre = {self.r[0]: 50 << 30, self.r[1]: 500 << 30, self.r[2]: 6 << 30}
+        self.vrais = disques.volume, disques.espace
+        disques.volume = lambda p: next((r for r in self.r if str(p).lower().startswith(r.lower())), str(p))
+        disques.espace = lambda p: (self.libre[next(r for r in self.r if str(p).lower().startswith(r.lower()))], 1000 << 30)
+
+    def tearDown(self):
+        disques.volume, disques.espace = self.vrais
+
+    def analyser(self, **k):
+        return analyse.analyser(k.pop("racines", self.r), BASE, **k)
+
+    EPARS = ["E\\Shingeki no Kyojin - 01.mkv", "F\\Attack on Titan S01E02.mkv", "G\\sac\\L'Attaque des Titans S01E03 VOSTFR.mkv", "G\\sac\\L'Attaque des Titans S01E03 VOSTFR.srt",
+             "E\\Mushishi - 05.mkv"]
+
+    def lancer(self, a):
+        x = execution.Execution.creer(self.r, analyse.operations(a))
+        x.appliquer()
+        return x
+
+    def test_reunir_sur_le_plus_grand(self):
+        """Une série en trois langues sur trois disques finit entière sur celui qui a le plus de place."""
+        self.creer(*self.EPARS)
+        avant = self.photo()
+        a = self.analyser()
+        self.assertEqual(a.conseils, [])
+        self.assertEqual(sum(a.a_copier.values()), sum(e.taille for e in a.elements if "01.mkv" in e.nom or "S01E03" in e.nom))
+        x = self.lancer(a)
+        self.assertEqual((x.etat, x.erreurs), ("terminé", {}))
+        f = self.photo()[0]
+        t = "F\\Shingeki no Kyojin\\Saison 01\\Shingeki no Kyojin - S01E0"
+        for n, o in (("1.mkv", 0), ("2.mkv", 1), ("3.mkv", 2), ("3.srt", 3)):
+            self.assertEqual(f[t + n], avant[0][self.EPARS[o]])
+        self.assertIn("E\\Mushishi\\Saison 01\\Mushishi - S01E05.mkv", f)     # rien d'éparpillé : reste sur son disque
+        self.assertTrue(any(execution.RETENUE in p for p in f))          # originaux gardés
+        self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
+        self.assertEqual(self.photo(), avant)
+
+    def test_liberer_puis_annuler(self):
+        self.creer(*self.EPARS)
+        avant = self.photo()
+        x = self.lancer(self.analyser())
+        self.assertEqual(x.liberer(), {})
+        self.assertFalse(any(execution.RETENUE in p for p in self.photo()[0]))
+        self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
+        self.assertEqual(self.photo(), avant)
+
+    def test_liberer_refuse_si_copie_modifiee(self):
+        self.creer(*self.EPARS)
+        x = self.lancer(self.analyser())
+        n = next(i for i, e in enumerate(x.etapes) if "garde" in e)
+        t, _ = execution._etat(x.etapes[n]["vers"])
+        s = os.stat(x.etapes[n]["vers"])
+        with open(x.etapes[n]["vers"], "wb") as f:
+            f.write(b"z" * t)
+        os.utime(x.etapes[n]["vers"], ns=(s.st_atime_ns, s.st_mtime_ns))     # même taille, même date, autre contenu
+        self.assertEqual(set(x.liberer()), {n})
+        self.assertTrue(os.path.exists(x.etapes[n]["garde"]))
+
+    def test_aucun_disque_assez_grand(self):
+        """Pas de place : rien n'est copié, et l'utilisateur sait quoi faire."""
+        self.libre = {r: 1 << 30 for r in self.r}
+        self.creer(*self.EPARS)
+        a = self.analyser()
+        self.assertEqual(sum(a.a_copier.values()), 0)
+        self.assertTrue(all(o[0].split("\\")[len(str(self.d).split("\\"))] == o[1].split("\\")[len(str(self.d).split("\\"))] for o in analyse.operations(a)))
+        c = " ".join(a.conseils)
+        self.assertIn("Shingeki no Kyojin", c)
+        self.assertRegex(c, r"libérez .+ sur")
+        self.assertIn("ajoutez un disque", c)
+
+    def test_repartition(self):
+        G = disques.GO
+        lots = {"a": {"E": 100 * G, "F": 10 * G}, "b": {"E": 5 * G, "F": 5 * G}}
+        self.assertEqual(disques.repartir(lots, {"E": 50 * G, "F": 200 * G})[0], {"a": "F", "b": "F"})
+        self.assertEqual(disques.repartir(lots, {"E": 50 * G, "F": 200 * G}, "copies")[0]["a"], "E")
+        self.assertEqual(disques.repartir(lots, {"E": 6 * G, "F": 0})[0], {"a": None, "b": "E"})      # le petit passe, le gros attend
+        self.assertEqual(disques.repartir(lots, {"E": 50 * G, "F": 200 * G}, "E")[0], {"a": "E", "b": "E"})
+
+    def test_doublon_autre_langue_autre_disque(self):
+        n = ["E\\Shingeki no Kyojin - 05 [1080p].mkv", "F\\Attack on Titan S01E05 720p.mkv"]
+        self.creer(*n)
+        a = self.analyser()
+        self.assertEqual({e.etat for e in a.elements}, {analyse.DOUBLON})
+        self.assertIn("2 disques", a.elements[0].raison)
+        a = self.analyser(versions={self.p(n[0]): "principal", self.p(n[1]): "ecarter"})
+        x = self.lancer(a)
+        self.assertEqual(x.etat, "terminé")
+        f = self.photo()[0]
+        self.assertIn("E\\Shingeki no Kyojin\\Saison 01\\Shingeki no Kyojin - S01E05.mkv", f)
+        self.assertTrue(any(p.startswith("F\\_Doublons\\") for p in f))      # mis de côté, pas supprimé
+
+    def test_meme_contenu_autre_nom(self):
+        c = b"%PDF-1.4 " + b"facture" * 100
+        self.creer("E\\scan001.pdf", "F\\Facture EDF.pdf", "G\\copie de facture.pdf", contenu=c)
+        self.creer("G\\autre.pdf", contenu=c[:-1] + b"X")                    # même taille, contenu différent
+        a = self.analyser(reglages={"types": ["document"]})
+        self.assertEqual(sorted(e.nom for e in a.elements if e.etat == analyse.DOUBLON), ["Facture EDF.pdf", "copie de facture.pdf", "scan001.pdf"])
+
+    def test_coupure_pendant_un_transfert(self):
+        """Coupure à chaque appel système important d'un transfert entre disques."""
+        class Coupure(BaseException):
+            pass
+        for nom in ("rename", "utime", "fsync"):
+            for k in range(1, 40):
+                for suite in ("reprendre", "annuler"):
+                    with self.subTest(nom=nom, k=k, suite=suite):
+                        self.tearDown()
+                        self.setUp()
+                        self.creer(*self.EPARS[:3])
+                        avant = self.photo()
+                        x = execution.Execution.creer(self.r, analyse.operations(self.PLANS(avant)))
+                        vrai, n = getattr(os, nom), [0]
+
+                        def coupe(*a, **b):
+                            n[0] += 1
+                            if n[0] == k:
+                                raise Coupure
+                            return vrai(*a, **b)
+                        setattr(os, nom, coupe)
+                        try:
+                            x.appliquer()
+                            fini = True
+                        except Coupure:
+                            fini = False
+                        finally:
+                            setattr(os, nom, vrai)
+                            x.fermer()
+                        y = execution.Execution(x.rep)
+                        if suite == "reprendre":
+                            self.assertEqual(y.appliquer(), "terminé")
+                            f = self.photo()[0]
+                            self.assertEqual({v[0] for p, v in f.items() if execution.RETENUE not in p}, {v[0] for v in avant[0].values()})
+                            self.assertFalse([p for p in f if p.endswith(execution.PARTIEL)])
+                            y = execution.Execution(x.rep)
+                        self.assertEqual(y.annuler(), "annulé")
+                        self.assertEqual(self.photo(), avant)
+                if fini:
+                    break
+
+    def PLANS(self, _):
+        return self.analyser()
+
+
+class AutresFichiers(Disque):
+    def epub(self, nom, titre, auteur):
+        p = self.d / nom
+        os.makedirs(p.parent, exist_ok=True)
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>')
+            z.writestr("c.opf", f'<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>{titre}</dc:title><dc:creator>{auteur}</dc:creator></metadata></package>')
+
+    def test_rien_sans_demande(self):
+        self.creer("a.pdf", "b.zip", "c.jpg", "d.mp3", "e.xyz")
+        self.assertEqual(analyse.operations(self.analyser()), [])
+
+    def test_livres_bd_photos_archives(self):
+        self.epub("truc123.epub", "Les Misérables", "Victor Hugo")
+        self.creer("One Piece T12 [FR].cbz", "IMG_20210714_120000.jpg", "sauvegarde.part1.rar", "sauvegarde.part2.rar", "03 - Daft Punk - Aerodynamic.mp3")
+        d = self.dest(self.analyser(reglages={"types": ["livre", "bd", "image", "archive", "musique"]}))
+        self.assertEqual(d["truc123.epub"], "Livres\\Victor Hugo\\Les Misérables.epub")
+        self.assertEqual(d["One Piece T12 [FR].cbz"], "BD\\One Piece\\One Piece - T12.cbz")
+        self.assertEqual(d["IMG_20210714_120000.jpg"], "Images\\2021\\2021-07\\IMG_20210714_120000.jpg")
+        self.assertEqual([d[f"sauvegarde.part{i}.rar"] for i in (1, 2)], [f"Archives\\sauvegarde.part{i}.rar" for i in (1, 2)])
+        self.assertEqual(d["03 - Daft Punk - Aerodynamic.mp3"], "Musique\\Daft Punk\\03 - Aerodynamic.mp3")
+
+    def test_noms_identiques_non_identiques(self):
+        self.creer("a\\notes.txt", "b\\notes.txt")
+        d = self.dest(self.analyser(reglages={"types": ["document"]}))
+        self.assertEqual(sorted(d.values()), ["Documents\\notes (2).txt", "Documents\\notes.txt"])
+
+    def test_projet_garde_entier(self):
+        self.creer("site\\package.json", "site\\doc\\notes.txt", "jeu\\moteur.dll", "jeu\\intro.mp4", "DVD\\VIDEO_TS\\VTS_01_1.VOB")
+        a = self.analyser(reglages={"types": list(genres.GENRES)})
+        self.assertEqual(analyse.operations(a), [])
+
+    def test_regles_par_mots(self):
+        m = Memoire(self.d / "m.sqlite3")
+        self.d = self.d / "v"
+        m.enregistrer_regles([regles.Regle("Factures", "Papiers\\Factures\\{année}\\{nom}", ["document"], mots=["facture", "invoice"])])
+        self.creer("FactureEDF_2023-05-01.pdf", "scan.txt", "roman.txt")
+        (self.d / "scan.txt").write_text("INVOICE n° 12, total due", encoding="utf-8")
+        d = self.dest(self.analyser(memoire=m))
+        self.assertEqual(d["FactureEDF_2023-05-01.pdf"], "Papiers\\Factures\\2023\\FactureEDF_2023-05-01.pdf")
+        self.assertRegex(d["scan.txt"], r"^Papiers\\Factures\\\d{4}\\scan\.txt$")
+        self.assertEqual(d["roman.txt"], "")                              # documents non cochés : la règle seule agit
+        m.db.close()
+
+    def test_apprendre_par_exemples(self):
+        """Trois exemples de recettes : une quatrième est reconnue, le reste non."""
+        ex = ["Recette tarte aux pommes farine beurre sucre four", "Recette gâteau chocolat beurre sucre oeufs four", "Recette quiche lorraine farine oeufs crème four"]
+        r = regles.Regle("Recettes", "Cuisine\\{nom}", ["document"], exemples=[regles.mots(x) for x in ex])
+        m = Memoire(self.d / "m.sqlite3")
+        m.enregistrer_regles([r])
+        self.d = self.d / "v"
+        textes = {"p1.txt": "crêpes : farine, oeufs, sucre, beurre, puis au four", "p2.txt": "compte rendu de la réunion du conseil syndical", "p3.txt": "liste des participants au tournoi de tennis",
+                  "p4.txt": "mode d'emploi du lave-linge, garantie deux ans", "p5.txt": "lettre au propriétaire pour la fuite d'eau", "p6.txt": "planning des vacances et billets de train"}
+        self.creer(*textes)
+        for n, t in textes.items():
+            (self.d / n).write_text(t, encoding="utf-8")
+        d = self.dest(self.analyser(memoire=m))
+        self.assertEqual({n for n in textes if d[n]}, {"p1.txt"})
+        m.db.close()
+
+    def test_modeles(self):
+        r = lambda m, **v: modeles.remplir(m, v, nommage.valide)
+        self.assertEqual(r("Films\\{titre} ({année})", titre="Dune"), "Films\\Dune")
+        self.assertEqual(r("Films\\{titre} ({année})", titre="Dune", annee=2021), "Films\\Dune (2021)")
+        self.assertEqual(r("{artiste}\\{album}\\{piste} - {titre}", artiste="A", titre="T"), "A\\T")
+        self.assertEqual(r("BD\\{titre}\\{titre} - T{numéro}", titre="Akira"), "BD\\Akira\\Akira")
+        self.assertEqual(r("{titre}", titre="..\\..\\x"), "x")              # une valeur ne crée jamais de dossier
+        for mauvais in ("C:\\{nom}", "..\\{nom}", "Docs\\{inconnu}", "Docs\\", "Docs", "{nom", "a|{nom}"):
+            with self.assertRaises(modeles.ErreurModele, msg=mauvais):
+                modeles.verifier(mauvais, ("nom",))
+
+    def test_fichiers_pieges(self):
+        """Contenus abîmés ou hostiles : aucun plantage."""
+        with zipfile.ZipFile(self.d / "bombe.epub", "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("META-INF/container.xml", b"<a>" + b" " * 5_000_000 + b"</a>")
+        with zipfile.ZipFile(self.d / "entites.epub", "w") as z:
+            z.writestr("META-INF/container.xml", '<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>')
+        for n in ("vide.epub", "faux.docx", "faux.pdf", "faux.mp3", "faux.flac", "faux.jpg", "faux.zip"):
+            self.creer(n, contenu={"faux.mp3": b"ID3\x04\0\0\x7f\x7f\x7f\x7fTIT2\xff\xff\xff\xff", "faux.flac": b"fLaC\x84\xff\xff\xff\xff\xff", "faux.pdf": b"%PDF-1.4 stream\n\xff\xffendstream"}.get(n, b""))
+        a = self.analyser(reglages={"types": list(genres.GENRES)})
+        self.assertEqual(len(a.elements), 9)
+
+    def test_regle_sur_des_videos(self):
+        """Une règle qui vise les vidéos passe avant le rangement en séries ; une règle générale non."""
+        m = Memoire(self.d / "m.sqlite3")
+        self.d = self.d / "v"
+        m.enregistrer_regles([regles.Regle("Formation", "Formation\\{dossier}\\{nom}", ["video"], dossier="Cours"), regles.Regle("Tout", "Divers\\{nom}", mots=["mushishi"])])
+        self.creer("Cours\\Python\\01 - Introduction.mp4", "Mushishi - 05.mkv", "mushishi.pdf")
+        d = self.dest(self.analyser(memoire=m))
+        self.assertEqual(d["Cours\\Python\\01 - Introduction.mp4"], "Formation\\Python\\01 - Introduction.mp4")
+        self.assertEqual(d["Mushishi - 05.mkv"], "Mushishi\\Saison 01\\Mushishi - S01E05.mkv")
+        self.assertEqual(d["mushishi.pdf"], "Divers\\mushishi.pdf")
+        m.db.close()
+
+    def test_noms_impossibles(self):
+        """Noms tirés au hasard, y compris absurdes : pas de plantage, et toujours un chemin Windows valide."""
+        r = random.Random(7)
+        bouts = ["Naruto", "S01E05", " - ", "05", "[X]", "(2020)", ".", "..", "é", "東京", "🎬", "CON", "nul", "'", "&", "%", "{titre}", "[", ")", "1080p", "x" * 90, "\u202e", "\u200b", " ", "_", "-", "#", "E", "Saison 2", "tome 3", "½", "~", "+", "=", ";", "99999999999", "0", "S99E999", "\u0301"]
+        noms = {"".join(r.choices(bouts, k=r.randint(1, 7))) + r.choice([".mkv", ".mp4", ".srt", ".pdf", ".cbz", "", ".zip", ".xyz"]) for _ in range(1500)}
+        l = [("F", 1000 + i, 133_000_000_000_000_000, n) for i, n in enumerate(sorted(noms))]
+        a = analyse.analyser(str(self.d), BASE, liste=l, regarder=False, reglages={"types": list(genres.GENRES)})
+        for e in a.elements:
+            for m in e.dest.split("\\") if e.dest else []:
+                self.assertNotRegex(m, r'[<>:"/|?*\x00-\x1f]|[ .]$|^$', (e.chemin, e.dest))
+                self.assertNotIn(m.split(".")[0].lower(), nommage.RESERVES, (e.chemin, e.dest))
+            self.assertLess(len(e.dest), 240, (e.chemin, e.dest))
+        execution.ordonner(analyse.operations(a))                         # jamais deux fichiers au même endroit
+
+
+class UneSession(Disque):
+    """Le parcours complet, comme dans la fenêtre."""
+
+    def session(self):
+        s = session.Session(Memoire(self.d.parent / (self.d.name + ".sqlite3")))
+        s._base = BASE
+        self.addCleanup(lambda: (s.mem.db.close(), os.remove(self.d.parent / (self.d.name + ".sqlite3"))))
+        return s
+
+    def test_parcours(self):
+        n = ["[S] Honzuki no Gekokujou S4 - 21.mkv", "[S] Honzuki no Gekokujou S4 - 22.mkv", "Zorglub S01E01 1080p WEB-DL.mkv", "Zorglubb.S01E02.1080p.WEB-DL.mkv", "Mushishi - 05 [1080p].mkv", "Mushishi - 05 [720p].mkv", "Mushishi - 06.mkv"]
+        self.creer(*n)
+        avant = self.photo()
+        s = self.session()
+        s.analyser([str(self.d)])
+        s.laisser([e for e in s.a.elements if "06" in e.nom])
+        o = {e.nom: e.oeuvre for e in s.a.elements}
+        if o[n[2]] != o[n[3]]:
+            s.reunir(o[n[3]], o[n[2]])
+        s.choisir_tout("etiquette")
+        s.refaire()
+        d = self.dest(s.a)
+        self.assertEqual(d["Mushishi - 06.mkv"], "")
+        self.assertEqual({d[n[2]], d[n[3]]}, {"Zorglub\\Saison 01\\Zorglub - S01E01.mkv", "Zorglub\\Saison 01\\Zorglub - S01E02.mkv"})
+        self.assertEqual({d[n[4]], d[n[5]]}, {"Mushishi\\Saison 01\\Mushishi - S01E05.mkv", "Mushishi\\Saison 01\\Mushishi - S01E05 [720p].mkv"})
+        x = s.preparer()
+        self.assertEqual(s.appliquer(x), "terminé")
+        self.assertEqual(s.mem.historique()[0][3:], ("terminé", 6))
+        # deuxième passage : tout est reconnu, rien à refaire ni à redemander
+        s.analyser([str(self.d)])
+        r = s.resume()
+        self.assertEqual((r["prets"], r["verifier"]), (1, 0), [(e.nom, e.etat, e.dest, e.raison) for e in s.a.elements])      # seul l'épisode 06 laissé reste à ranger
+        x.annuler()
+        self.assertEqual(self.photo(), avant)
+
+    def test_export(self):
+        self.creer("Mushishi - 05.mkv", "=cmd.mkv")
+        s = self.session()
+        a = s.analyser([str(self.d)])
+        for x in (".csv", ".json"):
+            p = str(self.d / ("plan" + x))
+            session.exporter(a, p)
+            with open(p, encoding="utf-8-sig") as f:
+                self.assertIn("S01E05", f.read())
+
+    def test_internet_seulement_le_titre(self):
+        vus = []
+
+        def faux(**p):
+            vus.append(p)
+            if p["action"] == "wbsearchentities":
+                return {"search": [{"id": "Q1"}, {"id": "Q2"}]}
+            return {"entities": {"Q1": {"labels": {"fr": {"value": "Le Parrain"}, "en": {"value": "The Godfather"}}, "descriptions": {"fr": {"value": "film de 1972"}}},
+                                 "Q2": {"labels": {"fr": {"value": "Parrain"}}, "descriptions": {"fr": {"value": "personne qui tient un enfant au baptême"}}}}}
+        r = en_ligne.chercher("The Godfather", faux)
+        self.assertEqual([(x["fr"], x["en"]) for x in r], [("Le Parrain", "The Godfather")])
+        self.assertEqual({p.get("search") for p in vus} - {None}, {"The Godfather"})
+
+
+class Saisons(Disque):
+    """Dossiers de saison absents, mal nommés ou mal remplis."""
+
+    def verifier(self, cas):
+        self.creer(*cas)
+        a = self.analyser()
+        self.assertEqual({e.chemin: (e.dest.rpartition("\\")[2].rpartition(".")[0], e.etat) for e in a.elements}, {k: (v, "sur") for k, v in cas.items()})
+
+    def test_premiere_saison_hors_dossier(self):
+        self.verifier({"Mushoku Tensei\\01.mkv": "Mushoku Tensei - S01E01", "Mushoku Tensei\\Mushoku Tensei 02.mkv": "Mushoku Tensei - S01E02", "Mushoku Tensei\\Saison 2\\01.mkv": "Mushoku Tensei - S02E01",
+                       "Breaking Bad\\01.mkv": "Breaking Bad - S01E01", "Breaking Bad\\Season 2\\01.mkv": "Breaking Bad - S02E01"})
+
+    def test_dossiers_mal_nommes(self):
+        self.verifier({"Haikyuu\\1\\01.mkv": "Haikyuu!! - S01E01", "Haikyuu\\1\\02.mkv": "Haikyuu!! - S01E02", "Haikyuu\\2nd season\\01.mkv": "Haikyuu!! - S02E01", "Haikyuu\\troisieme saison\\01.mkv": "Haikyuu!! - S03E01",
+                       "Haikyuu\\Haikyuu S4 vostfr\\01.mkv": "Haikyuu!! - S04E01", "Mushishi\\Saion 2\\03.mkv": "Mushishi - S02E03", "Mushishi\\Season One\\03.mkv": "Mushishi - S01E03"})
+
+    def test_mauvais_dossier(self):
+        self.verifier({"The Office\\Saison 1\\The.Office.S01E01.mkv": "The Office - S01E01", "The Office\\Saison 1\\The.Office.S02E05.mkv": "The Office - S02E05", "The Office\\Saisons 1 à 3\\The.Office.S03E01.mkv": "The Office - S03E01"})
+
+    def test_un_dossier_par_episode(self):
+        self.verifier({"Naruto\\01\\video.mkv": "Naruto - S01E01", "Naruto\\02\\video.mkv": "Naruto - S01E02", "Naruto\\03\\Naruto 03.mkv": "Naruto - S01E03"})
+
+    def test_arcs_separes(self):
+        self.creer("Kimetsu no Yaiba Yuukaku-hen - 01.mkv", "Demon Slayer Swordsmith Village Arc - 01.mkv", "Kimetsu no Yaiba - 01.mkv")
+        self.assertEqual({e.etat for e in self.analyser().elements}, {"sur"})
+
+    def test_sous_titres_de_leur_saison(self):
+        self.verifier({"Mushishi\\Mushishi 01.mkv": "Mushishi - S01E01", "Mushishi\\Mushishi 01.srt": "Mushishi - S01E01", "Mushishi\\Saison 2\\Mushishi 01.mkv": "Mushishi - S02E01", "Mushishi\\Saison 2\\Mushishi 01.fr.srt": "Mushishi - S02E01",
+                       "Mushishi\\Mushishi 1.ass": "Mushishi - S01E01", "Mushishi\\Mushishi 10.mkv": "Mushishi - S01E10", "Mushishi\\Mushishi 10.srt": "Mushishi - S01E10"})
+
+    def test_saison_qui_manque(self):
+        """Saisons 1 et 3 dans leurs dossiers, des épisodes à côté : on demande, puis la réponse vaut pour tous."""
+        n = ["Mushoku Tensei\\Saison 1\\01.mkv", "Mushoku Tensei\\Saison 1\\02.mkv", "Mushoku Tensei\\01.mkv", "Mushoku Tensei\\02.mkv", "Mushoku Tensei\\Saison 3\\01.mkv"]
+        self.creer(*n)
+        p = pont.Pont(UneSession.session(self))
+        p.dossiers([str(self.d)])
+        r = p.analyser()
+        self.assertEqual((r["questions"], r["doublons"], r["prets"]), (1, 0, 3))
+        with self.assertRaises(pont.Demande):
+            p.changer_saison("deux", question=0)
+        r = p.changer_saison("2", question=0)
+        self.assertEqual((r["questions"], r["doublons"], r["prets"]), (0, 0, 5))
+        self.assertEqual({e.dest for e in p.s.a.elements if e.dossier == "Mushoku Tensei"}, {f"Mushoku Tensei\\Saison 02\\Mushoku Tensei - S02E0{i}.mkv" for i in (1, 2)})
+
+    def test_arc_devient_saison(self):
+        self.creer("Kimetsu no Yaiba - 01.mkv", "Kimetsu no Yaiba Yuukaku-hen - 01.mkv", "Kimetsu no Yaiba Yuukaku-hen - 02.mkv")
+        p = pont.Pont(UneSession.session(self))
+        p.dossiers([str(self.d)])
+        p.analyser()
+        g = next(x["id"] for x in p.etagere() if "Yuukaku" in x["titre"])
+        p.changer_saison(3, g, p.detail(g)["lignes"][0]["apres"].rpartition("\\")[0])
+        g = next(x["id"] for x in p.etagere() if "Yuukaku" in x["titre"])
+        r = p.nommer(g, "nom", "Kimetsu no Yaiba")
+        self.assertEqual((r["prets"], r["doublons"]), (3, 0))
+        self.assertEqual(sorted(e.dest.rpartition("\\")[2] for e in p.s.a.elements), ["Kimetsu no Yaiba - S01E01.mkv", "Kimetsu no Yaiba - S03E01.mkv", "Kimetsu no Yaiba - S03E02.mkv"])
+
+
+class LePont(Disque):
+    """Ce que la page peut demander, avec les mêmes données simples (JSON) que dans la fenêtre."""
+    session = UneSession.session
+
+    def ouvrir(self, *noms):
+        self.creer(*noms)
+        self.recus = []
+        self.p = pont.Pont(self.session(), lambda nom, **k: self.recus.append((nom, k)))
+        self.demander("dossiers", [str(self.d)])
+        return self.demander("analyser")
+
+    def demander(self, f, *a):
+        return json.loads(json.dumps(self.p.appeler(f, json.loads(json.dumps(a)))))
+
+    def refuse(self, f, *a):
+        with self.assertRaises(pont.Demande) as c:
+            self.demander(f, *a)
+        return str(c.exception)
+
+    def test_parcours(self):
+        r = self.ouvrir("Dark.S01E01.GERMAN.1080p.mkv", "Dark.S01E02.GERMAN.1080p.mkv", "Mushishi - 05 [1080p].mkv", "Mushishi - 05 [720p].mkv", "Mushishi - 06.mkv", "Zorglub.avi", "facture EDF.pdf")
+        avant = self.photo()
+        self.assertEqual((r["prets"], r["questions"], r["doublons"], r["laisses"]), (1, 2, 1, 1))
+        self.assertTrue(any(n == "suivi" for n, _ in self.recus))
+        q = {x["genre"]: x for x in self.demander("questions")}
+        self.assertEqual((q["titre"]["titre"], q["titre"]["n"]), ("Dark", 2))
+        self.assertTrue(q["titre"]["pistes"])
+        self.assertEqual(self.demander("repondre", q["titre"]["id"], "distincte")["questions"], 1)
+        self.assertEqual(self.demander("repondre", 0, "oui")["questions"], 0)
+        g = self.demander("doublons")["groupes"][0]
+        self.assertIn("1080p", g["versions"][0]["nom"])                 # la meilleure d'abord
+        r = self.demander("versions", None, None, "ecarter")
+        self.assertEqual((r["prets"], r["doublons"]), (6, 0))
+        e = {x["titre"]: x for x in self.demander("etagere")}
+        self.assertEqual({k: (x["rayon"], x["n"]) for k, x in e.items()}, {"Dark": ("Séries", 2), "Mushishi": ("Séries", 2), "Zorglub": ("Films", 1), "Doublons mis de côté": ("Mis de côté", 1)})
+        self.assertEqual([x["titre"] for x in self.demander("etagere", "dark")], ["Dark"])
+        self.assertEqual([x["apres"] for x in self.demander("detail", e["Dark"]["id"])["lignes"]], ["Dark\\Saison 01\\Dark - S01E01.mkv", "Dark\\Saison 01\\Dark - S01E02.mkv"])
+        b = self.demander("ranger")
+        self.assertEqual((b["etat"], b["faits"], b["erreurs"]), ("terminé", 6, []))
+        self.assertTrue((self.d / "_Doublons").is_dir())
+        self.assertEqual(self.demander("historique")[0]["id"], b["id"])
+        self.assertEqual(len(self.demander("detail_tri", b["id"])), 6)
+        self.assertEqual(self.demander("annuler", b["id"])["etat"], "annulé")
+        self.assertEqual(self.photo(), avant)
+
+    def test_corrections(self):
+        self.ouvrir("Zorglub S01E01.mkv", "Zorglub S01E02.mkv", "Zorglub S01E03.mkv", "clip bizarre 7.mkv")
+        o = next(x for x in self.demander("etagere") if x["titre"] == "Zorglub")
+        self.demander("nommer", o["id"], "nom", "Le Zorglub : retour")
+        l = self.demander("etagere")
+        self.assertIn("Le Zorglub - retour", [x["titre"].replace(" : ", " - ") for x in l])
+        i = next(i for i, e in enumerate(self.p.s.a.elements) if "bizarre" in e.nom)
+        f = self.demander("fichier", i)
+        self.assertEqual(f["nom"], "clip bizarre 7.mkv")
+        self.assertIn("nombres", self.refuse("corriger", i, "Zorglub", "episode", "a", "7"))
+        self.assertIn("titre", self.refuse("corriger", i, " ", "episode", "1", "7"))
+        self.demander("corriger", i, "Clip Bizarre", "episode", "2", "7")
+        self.assertEqual(self.p.s.a.elements[i].dest, "Clip Bizarre\\Saison 02\\Clip Bizarre - S02E07.mkv")
+        self.demander("corriger", i, "Clip Bizarre", "film", "", "")
+        self.assertEqual(self.p.s.a.elements[i].dest, "Films\\Clip Bizarre.mkv")
+        self.demander("laisser", None, [i])
+        self.assertEqual(self.p.s.a.elements[i].etat, "ignore")
+
+    def test_types_et_regles(self):
+        r = self.ouvrir("Facture EDF 2024-03-01.pdf", "Facture eau 2023-02-01.pdf", "notes.txt", "Mushishi - 05.mkv")
+        self.assertEqual(r["prets"], 1)
+        l = self.demander("laisses")
+        self.assertEqual([(x["n"], x["type"]) for x in l], [(3, "document")])
+        self.assertEqual(self.demander("laisses", l[0]["raison"])["total"], 3)
+        self.demander("ajouter_type", "document")
+        p = next(x for x in self.demander("regles")["pretes"] if x["nom"] == "Factures")
+        self.demander("regle", dict(nom=p["nom"], modele=p["modele"], genres=["document"], mots=p["mots"]))
+        d = {e.nom: e.dest for e in self.p.s.a.elements}
+        self.assertEqual(d["Facture EDF 2024-03-01.pdf"], "Documents\\Factures\\2024\\Facture EDF 2024-03-01.pdf")
+        x = self.demander("regles")["regles"][0]
+        self.refuse("regle", {**x, "modele": "Documents\\{inconnu}"})
+        self.demander("regle", {**x, "active": False})
+        self.assertFalse(self.demander("regles")["regles"][0]["active"])
+        self.demander("ordre_regles", [])
+        self.assertEqual(self.demander("regles")["regles"], [])
+
+    def test_reglages(self):
+        self.ouvrir("[S] Shingeki no Kyojin - 03.mkv")
+        r = self.demander("reglages")
+        d = dict(langue="anglais", regrouper="copies", modeles={m["id"]: m["valeur"] for m in r["modeles"]}, categories=True, langue_sous_titre=False, vides=True)
+        self.demander("regler", d)
+        self.assertIn("Attack on Titan", self.p.s.a.elements[0].dest)
+        self.assertEqual(self.p.s.mem.reglages()["modeles"], {})         # les modèles d'origine ne sont pas recopiés
+        self.refuse("regler", {**d, "modeles": {"modele_serie": "{titre}\\{nimporte}"}})
+        self.assertFalse(self.demander("apercu", "modele_film", "..\\{titre}")["ok"])
+        self.assertEqual(self.demander("apercu", "modele_film", "Films\\{titre}")["texte"], "Films\\Frieren")
+
+    def test_arret_et_reprise(self):
+        n = [f"Mushishi - {i:02}.mkv" for i in range(1, 27)]
+        self.ouvrir(*n)
+        avant = self.photo()
+        vrai = self.p._suivi
+        self.p._suivi = lambda texte, part, force=False: (vrai(texte, part, force), self.p.arreter() if part > 0.4 else None)
+        b = self.demander("ranger")
+        self.assertEqual(b["etat"], "interrompu")
+        self.assertTrue(0 < b["faits"] < 26 and b["reprenable"] and b["annulable"])
+        self.assertEqual(self.demander("etat")["interrompu"]["id"], b["id"])
+        self.p._suivi = vrai
+        self.assertEqual(self.demander("reprendre", b["id"])["faits"], 26)
+        self.assertIsNone(self.demander("etat")["interrompu"])
+        self.demander("annuler", b["id"])
+        self.assertEqual(self.photo(), avant)
+
+    def test_plusieurs_disques(self):
+        """Copie vers le disque le plus libre, puis suppression des originaux demandée par l'utilisateur."""
+        PlusieursDisques.setUp(self)
+        self.addCleanup(PlusieursDisques.tearDown, self)
+        self.creer(*PlusieursDisques.EPARS)
+        avant = self.photo()
+        self.p = pont.Pont(self.session())
+        self.demander("dossiers", self.r)
+        r = self.demander("analyser")
+        self.assertTrue(r["copier"] and r["disques"])
+        l = self.demander("detail", next(x["id"] for x in self.demander("etagere") if x["titre"].startswith("Shingeki")))["lignes"]
+        self.assertTrue(all(x["apres"].startswith(self.r[1]) for x in l))         # chemins entiers dès qu'il y a plusieurs disques
+        b = self.demander("ranger")
+        self.assertEqual((b["etat"], bool(b["gardes"])), ("terminé", True))
+        b = self.demander("liberer", b["id"])
+        self.assertEqual((b["gardes"], b["erreurs"]), ("", []))
+        apres = self.photo()[0]
+        self.assertEqual(sorted(apres.values()), sorted(avant[0].values()))       # chaque contenu présent une seule fois
+        self.demander("annuler", b["id"])
+        self.assertEqual(self.photo()[0], avant[0])
+
+    def test_refus(self):
+        self.creer("Mushishi - 05.mkv")
+        self.p = pont.Pont(self.session())
+        for f in ("_exiger", "__init__", "s", "emettre", "arreter", "systeme", "travail"):
+            self.refuse(f)
+        self.assertIn("dossier", self.refuse("analyser"))
+        self.assertIn("analyse", self.refuse("etagere"))
+        self.demander("dossiers", [str(self.d)])
+        self.demander("analyser")
+        self.refuse("repondre", 99, "oui")
+        self.refuse("nommer", "o999", "nom", "x")
+        self.refuse("versions", "inconnu", 0, "ecarter")
+        self.refuse("annuler", "inconnu")
+        self.refuse("ouvrir", str(self.d / "Mushishi - 05.mkv"))         # un fichier ne s'ouvre jamais
+        self.refuse("ouvrir", os.environ["SystemRoot"])                  # ni un dossier étranger au tri
+
+
+if __name__ == "__main__":
+    unittest.main()

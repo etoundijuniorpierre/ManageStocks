@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+
+# fabriqué par outils/construire_application.py
+livrable/
+
+# listes personnelles : ne pas publier
+plans/
+tests/donnees/noms_reels.txt
+tests/donnees/verite.txt
+tests/verite.py

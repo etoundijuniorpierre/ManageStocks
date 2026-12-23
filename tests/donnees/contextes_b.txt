@@ -1,0 +1,97 @@
+# Second jeu, écrit AVANT les corrections et gardé pour la mesure finale : ne pas s'en servir pour régler l'application.
+== Séries en vrac
+Stranger.Things.S04E0{1..4}.MULTi.1080p.NF.WEB-DL.DDP5.1.Atmos.H.264-FCK.mkv | Stranger Things | 4 | {} | serie
+Better Call Saul S06E13 VOSTFR.mp4 | Better Call Saul | 6 | 13 | serie
+Better.Call.Saul.6x12.FRENCH.720p.avi | Better Call Saul | 6 | 12 | serie
+The.Walking.Dead.S11E24.FiNAL.VOSTFR.1080p.WEB.H264.mkv | The Walking Dead | 11 | 24 | serie
+House.of.the.Dragon.S02E0{1..3}.2160p.mkv | House of the Dragon | 2 | {} | serie
+La Casa de Papel - S03E0{5..7} - Titre épisode.mkv | La Casa de Papel | 3 | {} | serie
+Money.Heist.S01E01.1080p.mkv | Money Heist | 1 | 1 | serie
+Chernobyl.2019.S01E0{1..3}.1080p.AMZN.WEB-DL.mkv | Chernobyl = Chernobyl (2019) | 1 | {} | serie
+S.W.A.T.2017.S05E11.720p.HDTV.x264-SYNCOPY.mkv | S W A T = SWAT = S.W.A.T | 5 | 11 | serie
+How I Met Your Mother Saison 3 Episode 1{0..2} VF.avi | How I Met Your Mother | 3 | 1{} | serie
+Dr House - Saison 1 - 0{3..5}.avi | Dr House | 1 | {} | serie
+The X-Files (1993) - s01e0{1..2} - Pilot.mkv | The X-Files = The X-Files (1993) | 1 | {} | serie
+Doctor.Who.2005.S01E01-E02.720p.BluRay.mkv | Doctor Who = Doctor Who (2005) | 1 | 1 | serie
+Doctor.Who.1963.S05E03.DVDRip.avi | Doctor Who (1963) | 5 | 3 | serie
+Bridgerton_S02E04_1080p_WEB.mkv | Bridgerton | 2 | 4 | serie
+== Bibliothèque déjà organisée par catégories
+Séries\Scrubs\Saison 02\Scrubs - 2x0{1..3}.avi | Scrubs | 2 | {} | serie
+Séries\The Wire\Season 1\0{1..3} - The Target.mkv | The Wire | 1 | {} | serie
+Films\Gladiator (2000).mkv | Gladiator | - | - | film
+Films\Amelie.2001.FRENCH.1080p.mkv | Amelie | - | - | film
+Animes\Bleach\Bleach - 0{45..47}.mkv | Bleach | 1 | {} | serie
+Dessins animés\Les Simpson\Saison 12\Les Simpson S12E0{1..2}.avi | Les Simpson | 12 | {} | serie
+== Dossiers où seul le parent parle
+Dexter\S03\Episode 0{1..3}.mp4 | Dexter | 3 | {} | serie
+Prison Break Saison 2\E0{1..3}.avi | Prison Break | 2 | {} | serie
+Vikings\Temporada 4\0{1..2}.mkv | Vikings | 4 | {} | serie
+Narcos (2015)\Staffel 1\S01E0{1..2}.mkv | Narcos = Narcos (2015) | 1 | {} | serie
+Westworld.S01.1080p.BluRay.x264-SHORTBREHD\westworld.s01e0{1..2}.1080p.bluray.x264-shortbrehd.mkv | Westworld | 1 | {} | serie
+Firefly\0{1..3} - {1..3}.mkv | Firefly | 1 | {} | serie
+== Films
+Pulp Fiction (1994)\Pulp.Fiction.1994.1080p.BRRip.x264.YIFY.mp4 | Pulp Fiction | - | - | film
+The.Lord.of.the.Rings.The.Return.of.the.King.2003.EXTENDED.1080p.BluRay.mkv | The Lord of the Rings The Return of the King | - | - | film
+Les Visiteurs 2 - Les Couloirs du temps (1998).avi | Les Visiteurs 2 - Les Couloirs du temps | - | - | film
+OSS.117.Le.Caire.Nid.d.Espions.2006.FRENCH.720p.BluRay.x264.mkv | OSS 117 Le Caire Nid d Espions = OSS 117 Le Caire Nid d'Espions | - | - | film
+300.2006.1080p.BluRay.mkv | 300 | - | - | film
+2012.2009.720p.BluRay.x264.mkv | 2012 | - | - | film
+Titanic.1997.CD1.DVDRip.XviD.avi | Titanic | - | - | film
+Titanic.1997.CD2.DVDRip.XviD.avi | Titanic | - | - | film
+John.Wick.Chapter.4.2023.1080p.WEBRip.mkv | John Wick Chapter 4 | - | - | film
+Alien (1979) Director's Cut 1080p.mkv | Alien | - | - | film
+Aliens.1986.1080p.BluRay.mkv | Aliens | - | - | film
+Oldboy.2003.KOREAN.1080p.BluRay.x264.mkv | Oldboy | - | - | film
+Oldboy.2013.1080p.BluRay.x264.mkv | Oldboy | - | - | film
+Akira.1988.1080p.BluRay.x264.mkv | Akira | - | - | film
+Princess.Mononoke.1997.1080p.BluRay.mkv | Mononoke Hime | - | - | film
+Film sans rien d'autre.mkv | - | - | - | laisser
+== Dramas et séries d'Asie
+Extraordinary.Attorney.Woo.S01E0{1..3}.1080p.NF.WEB-DL.mkv | Extraordinary Attorney Woo | 1 | {} | serie
+Reply 1988 E0{1..3}.mp4 | Reply 1988 | 1 | {} | serie
+Watch Hospital Playlist Season 2 Episode 5 English Sub - Dramacool.mp4 | Hospital Playlist | 2 | 5 | serie
+Hospital.Playlist.S02E06.1080p.mkv | Hospital Playlist | 2 | 6 | serie
+[ENG SUB] Meteor Garden EP0{1..2}.mp4 | Meteor Garden | 1 | {} | serie
+All.of.Us.Are.Dead.S01E02.KOREAN.720p.mkv | All of Us Are Dead | 1 | 2 | serie
+== Émissions et documentaires
+Last.Week.Tonight.with.John.Oliver.S11E05.720p.WEB.mkv | Last Week Tonight with John Oliver | 11 | 5 | serie
+Koh-Lanta S25E03 FRENCH 720p HDTV.mkv | Koh-Lanta | 25 | 3 | serie
+Top Chef S14E0{8..9}.FRENCH.1080p.WEB.mkv | Top Chef | 14 | {} | serie
+Blue.Planet.II.S01E01.1080p.BluRay.mkv | Blue Planet II | 1 | 1 | serie
+Formula1.2024.Monaco.Grand.Prix.Race.1080p.mkv | - | - | - | laisser
+== Téléphone, caméra, écran
+PXL_20240115_1830224{11..13}.mp4 | - | - | - | laisser
+MVI_0{023..025}.AVI | - | - | - | laisser
+DSC_1{101..102}.MOV | - | - | - | laisser
+GH01{0045..0046}.MP4 | - | - | - | laisser
+DJI_0{012..013}.MP4 | - | - | - | laisser
+20190714_152233.mp4 | - | - | - | laisser
+Screenrecorder-2024-03-01-10-22-31.mp4 | - | - | - | laisser
+zoom_0.mp4 | - | - | - | laisser
+OBS\2024-01-20 21-15-03.mkv | - | - | - | laisser
+Snapchat-1289334{421..422}.mp4 | - | - | - | laisser
+Facebook\received_30221{01..02}.mp4 | - | - | - | laisser
+== Souvenirs et montages
+Famille\Noël 2021\ouverture cadeaux.mp4 | - | - | - | laisser
+Famille\Noël 2021\repas 2.mp4 | - | - | - | laisser
+Baptême Léa 2018 partie {1..2}.mp4 | - | - | - | laisser
+Match foot 12-04-2022.mp4 | - | - | - | laisser
+Projet montage\export final v2.mp4 | - | - | - | laisser
+Projet montage\rush {1..3}.mov | - | - | - | laisser
+soutenance.mp4 | - | - | - | laisser
+== Cours, tutoriels, musique
+Cours Anglais\Leçon {1..3}.mp4 | - | - | - | laisser
+Learn React\02 Components\00{1..3} What is JSX.mp4 | - | - | - | laisser
+Musculation\Jour {1..2} - Pecs.mp4 | - | - | - | laisser
+Daft Punk - Around the World (Official Video).mp4 | - | - | - | laisser
+Stromae - Papaoutai.mp4 | - | - | - | laisser
+Concert Muse Wembley 2007.avi | - | - | - | laisser
+== Animés, autres conventions
+Fairy Tail\Fairy Tail 0{48..50} vostfr.mp4 | Fairy Tail | 1 | {} | serie
+[Anime-Ultime] Bakuman 0{3..4} vostfr HD.mp4 | Bakuman = Bakuman. | 1 | {} | serie
+Dragon Ball Z\Episode {101..103}.mkv | Dragon Ball Z | 1 | {} | serie
+Detective Conan - {1050..1051} [1080p].mkv | Meitantei Conan | 1 | {} | serie
+Nicky Larson\Nicky Larson - 0{1..2}.avi | City Hunter | 1 | {} | serie
+Olive et Tom - {101..102}.avi | Captain Tsubasa | 1 | {} | serie
+Frieren.Beyond.Journeys.End.S01E0{1..2}.1080p.CR.WEB-DL.mkv | Sousou no Frieren | 1 | {} | serie
+Pokemon.S01E0{1..2}.FRENCH.DVDRip.avi | Pokemon = Pocket Monsters = Pocket Monsters (TV) | 1 | {} | serie
