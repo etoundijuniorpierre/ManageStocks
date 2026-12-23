@@ -4,6 +4,7 @@ python outils/construire_application.py [dossier de sortie]     (par défaut : l
 Prend ce qu'il faut dans le Python installé ici (3.13) : le résultat n'a plus besoin de Python.
 """
 import modulefinder
+import os
 import py_compile
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent.parent
 PY = Path(sys.base_prefix)
 LIB = PY / "Lib"
+DATE_LANCEUR = "1798048924"                                 # fixe : tant que lanceur.cpp ne change pas, Trieur.exe reste le même fichier
 # jamais utilisés par Trieur, et lourds
 SANS = ["tkinter", "ssl", "_ssl", "_hashlib", "http", "email", "urllib.request", "asyncio", "multiprocessing", "unittest", "pydoc", "doctest", "pdb", "_pyrepl", "curses", "readline", "test", "distutils", "setuptools",
         "concurrent", "socket", "_socket", "ftplib", "socketserver", "xml.sax", "_decimal", "decimal", "_pydecimal", "fractions", "statistics", "numbers", "sqlite3.__main__", "sqlite3.dump"]
@@ -31,11 +33,23 @@ def modules():
     return {n: Path(m.__file__) for n, m in f.modules.items() if m.__file__ and not n.startswith("trieur")}
 
 
+def fermee(dossier):
+    """Windows refuse d'ouvrir en écriture un programme qui tourne."""
+    for p in dossier.rglob("*"):
+        if p.suffix in (".exe", ".dll", ".pyd"):
+            try:
+                open(p, "r+b").close()
+            except OSError:
+                sys.exit("Trieur est ouvert : fermez-le, puis recommencez. Rien n'a été modifié.")
+
+
 def construire(sortie):
-    cible = sortie / "Trieur"
+    finale, cible = sortie / "Trieur", sortie / "Trieur.nouveau"      # construite à côté : l'ancienne version reste entière jusqu'au bout
+    if finale.exists():
+        if not (finale / "moteur" / "python313.dll").exists():
+            sys.exit(f"« {finale} » existe et n'est pas une ancienne version de Trieur : je n'y touche pas.")
+        fermee(finale)
     if cible.exists():
-        if not (cible / "moteur" / "python313.dll").exists():
-            sys.exit(f"« {cible} » existe et n'est pas une ancienne version de Trieur : je n'y touche pas.")
         shutil.rmtree(cible)
     m = cible / "moteur"
     m.mkdir(parents=True)
@@ -49,7 +63,7 @@ def construire(sortie):
                     py_compile.compile(str(p), str(c), dfile=n, doraise=True, optimize=2)
                     z.write(c, p.relative_to(LIB).with_suffix(".pyc").as_posix())
         subprocess.run(["windres", "lanceur.rc", "-O", "coff", "-o", str(Path(t) / "lanceur.o")], cwd=ICI / "noyau", check=True)
-        subprocess.run(["g++", "-std=c++20", "-O2", "-s", "-static", "-municode", "-mwindows", "-Wall", "-Wextra", "-o", str(cible / "Trieur.exe"), "lanceur.cpp", str(Path(t) / "lanceur.o")], cwd=ICI / "noyau", check=True)
+        subprocess.run(["g++", "-std=c++20", "-O2", "-s", "-static", "-municode", "-mwindows", "-Wall", "-Wextra", "-o", str(cible / "Trieur.exe"), "lanceur.cpp", str(Path(t) / "lanceur.o")], cwd=ICI / "noyau", check=True, env={**os.environ, "SOURCE_DATE_EPOCH": DATE_LANCEUR})
     for n in ("python313.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
         shutil.copy2(PY / n, m)
     for n in ("libffi-8.dll", "sqlite3.dll"):
@@ -65,6 +79,11 @@ def construire(sortie):
         shutil.copy2(ICI / "donnees" / n, m / "donnees")
     shutil.copy2(ICI / "LICENCES.txt", cible)
     shutil.copy2(PY / "LICENSE.txt", m / "LICENCE-PYTHON.txt")
+    if finale.exists():
+        fermee(finale)
+        shutil.rmtree(finale)
+    cible.rename(finale)
+    cible = finale
     archive = Path(shutil.make_archive(str(sortie / "Trieur"), "zip", sortie, "Trieur"))
     poids = sum(p.stat().st_size for p in cible.rglob("*") if p.is_file())
     print(f"{cible} : {poids / 1e6:.1f} Mo ; {archive.name} : {archive.stat().st_size / 1e6:.1f} Mo")

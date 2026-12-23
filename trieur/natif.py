@@ -123,11 +123,26 @@ def cles(textes):
 SIGNATURES = {1: ".mkv", 2: ".mp4", 3: ".avi", 4: ".ogm", 5: ".ts", 6: ".wmv", 7: ".flv", 8: ".mpg"}
 
 
+def a_distance(chemin):
+    """Fichier resté dans le nuage (OneDrive…) : lire son contenu le téléchargerait. Son nom suffit."""
+    f = C.windll.kernel32.GetFileAttributesW
+    f.argtypes, f.restype = [C.c_wchar_p], C.c_uint32
+    p = str(chemin)
+    if not p.startswith("\\\\"):
+        p = "\\\\?\\" + p.replace("/", "\\")
+    a = f(p)
+    return a != 0xFFFFFFFF and bool(a & 0x441000)        # à rappeler à la lecture, à l'ouverture, ou hors ligne
+
+
 def signature(chemin):
+    if a_distance(chemin):
+        return None
     return SIGNATURES.get(dll().tv_signature(_octets(str(chemin))))
 
 
 def empreinte(chemin, entier=False):
+    if a_distance(chemin):
+        return 0
     return dll().tv_empreinte(_octets(str(chemin)), int(entier))
 
 

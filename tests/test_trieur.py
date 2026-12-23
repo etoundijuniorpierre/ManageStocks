@@ -3,6 +3,9 @@
     python -X utf8 -m unittest discover -s tests
 """
 import json
+import ctypes as C
+import time
+import zlib
 import os
 import random
 import re
@@ -29,6 +32,8 @@ from trieur import analyse, disques, en_ligne, execution, fenetre, genres, insta
 from trieur.memoire import Memoire
 
 MKV = b"\x1a\x45\xdf\xa3"
+PROTEGE = disques.protege                                # les dossiers d'essai sont dans AppData, normalement protégé
+disques.protege = lambda p: None if str(p).lower().startswith(_TMP.lower()) else PROTEGE(p)
 BASE = titres.BaseTitres()
 
 
@@ -342,6 +347,20 @@ class Execution(Disque):
         y.appliquer()
         self.assertTrue((self.d / "S" / "c.mkv").exists())
 
+    def test_dossier_protege_par_l_antivirus(self):
+        """Tous les renommages sont refusés : raison claire, rien de changé, pas de dossier vide laissé ; puis ça marche une fois autorisé."""
+        self.creer("Mushishi 01.mkv", "Mushishi 02.mkv")
+        avant = self.photo()
+        with mock.patch.object(os, "rename", side_effect=PermissionError(13, "Accès refusé", "x", 5)):
+            x = self.trier()
+        self.assertEqual((x.etat, set(x.erreurs.values())), ("partiel", {execution.REFUSE}))
+        self.assertEqual(self.photo(), avant)
+        y = execution.Execution(x.rep)
+        self.assertEqual((y.appliquer(), y.erreurs), ("terminé", {}))
+        self.assertEqual(len(self.photo()[0]), 2)
+        self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
+        self.assertEqual(self.photo(), avant)
+
     def test_disque_debranche(self):
         self.creer("a.mkv")
         x = execution.Execution.creer(self.d, self.ops(("a.mkv", "S\\a.mkv")))
@@ -409,6 +428,22 @@ class PlusieursDisques(Disque):
         self.assertTrue(any(execution.RETENUE in p for p in f))          # originaux gardés
         self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
         self.assertEqual(self.photo(), avant)
+
+    def test_dates_arrondies(self):
+        """exFAT et FAT32 arrondissent les dates : annuler ne laisse rien en trop, et les originaux se libèrent."""
+        vrai = os.utime
+        for pas in (10**7, 2 * 10**9):
+            for liberer in (False, True):
+                with self.subTest(pas=pas, liberer=liberer), mock.patch.object(os, "utime", lambda p, ns: vrai(p, ns=(ns[0], ns[1] // pas * pas if "\\F\\" in str(p) else ns[1]))):
+                    self.creer(*self.EPARS)
+                    avant = self.photo()
+                    x = self.lancer(self.analyser())
+                    self.assertEqual((x.etat, x.erreurs), ("terminé", {}))
+                    if liberer:
+                        self.assertEqual(execution.Execution(x.rep).liberer(), {})
+                        self.assertFalse(any(execution.RETENUE in p for p in self.photo()[0]))
+                    self.assertEqual(execution.Execution(x.rep).annuler(), "annulé")
+                    self.assertEqual(self.photo(), avant)
 
     def test_liberer_puis_annuler(self):
         self.creer(*self.EPARS)
@@ -821,6 +856,60 @@ class FichiersDuProgramme(unittest.TestCase):
                 (Path(d) / "calcul.dll").write_bytes(b"MZ")
                 with self.assertRaisesRegex(natif.ErreurNoyau, "calcul.dll"):
                     natif.verifier()
+
+
+class SureteDesDisques(Disque):
+    def test_analyse_sans_ecriture(self):
+        """L'analyse n'ouvre rien en écriture et ne change ni contenu, ni date."""
+        self.creer("Mushishi 01.mkv", "Mushishi 01.srt", "a\\copie.mkv", "doc\\facture.pdf", "img\\a.jpg", "z.zip", "inconnu")
+        avant, vus, actif = self.photo(), [], [True]
+
+        def oreille(ev, a):
+            if actif[0] and a and str(self.d).lower() in str(a[0]).lower():
+                if ev in ("os.rename", "os.remove", "os.mkdir", "os.rmdir", "os.utime", "os.chmod", "os.truncate") or ev == "open" and set(str(a[1] or "")) & set("wax+"):
+                    vus.append((ev, a))
+        sys.addaudithook(oreille)
+        self.analyser(reglages=dict(types=list(genres.GENRES)))
+        actif[0] = False
+        self.assertEqual(vus, [])
+        self.assertEqual(self.photo(), avant)
+
+    def test_dossiers_proteges(self):
+        c = os.environ.get("SystemDrive", "C:")
+        for p in (c + "\\", c + "\\Windows", c + "\\Windows\\Web", c + "/Program Files/Jeu", c + "\\Program Files (x86)", c + "\\ProgramData\\x", "E:\\Windows\\System32", c + "\\Users\\moi\\AppData\\Local\\App", c + "\\Users\\moi\\Videos\\..\\AppData"):
+            self.assertTrue(PROTEGE(p), p)
+        for p in ("Q:\\", "Q:\\HIVER", c + "\\Users\\moi\\Videos", c + "\\Users\\moi\\Downloads", "Q:\\Films\\Windows", "Q:\\Windows 10 tutoriels"):
+            self.assertIsNone(PROTEGE(p), p)
+        p = pont.Pont(UneSession.session(self))
+        with self.assertRaisesRegex(pont.Demande, "Windows"):
+            p.dossiers([c + "\\Windows"])
+        self.assertEqual(p.s.mem.reglages()["dossiers"], [])
+
+    def test_reglages_des_programmes(self):
+        self.creer(".ssh\\cle.txt", ".vscode\\fond.jpg", "AppData\\Local\\x.png", ".hack\\.hack Sign - 01.mkv")
+        a = self.analyser(reglages=dict(types=list(genres.GENRES)))
+        self.assertEqual([e.chemin for e in a.elements if not e.ensemble], [".hack\\.hack Sign - 01.mkv"])
+
+    def test_fichier_dans_le_nuage(self):
+        """Un fichier « en ligne seulement » n'est jamais lu : cela le téléchargerait."""
+        self.creer("Mushishi 01.mkv", "Copie de Mushishi 01.mkv", "sans extension", contenu=MKV + b"x" * 500)
+        self.assertTrue(all(natif.empreinte(self.d / n) for n in os.listdir(self.d)))
+        for n in os.listdir(self.d):
+            self.assertTrue(C.windll.kernel32.SetFileAttributesW(str(self.d / n), 0x1000))
+        for n in os.listdir(self.d):
+            self.assertTrue(natif.a_distance(self.d / n))
+            self.assertEqual((natif.empreinte(self.d / n), natif.signature(self.d / n)), (0, None))
+        with mock.patch("builtins.open", side_effect=AssertionError):
+            self.analyser(reglages=dict(types=list(genres.GENRES)))
+
+    def test_pdf_piege(self):
+        """Un PDF fait pour bloquer la lecture ne la ralentit pas."""
+        p = self.d / "x.pdf"
+        for c in (b"[" * 300000, b"(" * 300000, b"[" + b"(a)" * 90000):
+            p.write_bytes(b"%PDF-1.4\nstream\n" + zlib.compress(b"BT " + c) + b"\nendstream")
+            t = time.time()
+            genres._pdf(p, True)
+            self.assertLess(time.time() - t, 3)
 
 
 class Signature(unittest.TestCase):

@@ -26,6 +26,10 @@ PARTIEL = ".trieur-partiel"
 BLOC = 8 << 20
 
 
+REFUSE = ("Windows ou l'antivirus empêche Trieur de modifier ce fichier. Si c'est le cas de tout le dossier, autorisez Trieur.exe "
+          "dans la protection contre les rançongiciels (« ransomware ») de votre antivirus, puis recommencez.")
+
+
 class ErreurPlan(RuntimeError):
     pass
 
@@ -45,6 +49,12 @@ def _etat(p):
     except (FileNotFoundError, NotADirectoryError):
         return None
     return s.st_size, s.st_mtime_ns // 100 + EPOQUE
+
+
+def _copie(p, taille, date):
+    """La copie faite sur un autre disque est-elle là ? exFAT et FAT32 arrondissent la date, jusqu'à 2 secondes."""
+    e = _etat(p)
+    return e is not None and e[0] == taille and abs(e[1] - date) <= 20_000_000
 
 
 def _ecrire(chemin, texte):
@@ -240,8 +250,10 @@ class Execution:
 
     def _expliquer(self, e):
         self._verifier_racines()
+        if getattr(e, "winerror", 0) in (32, 33):
+            return "Fichier ouvert dans un autre programme."
         if isinstance(e, PermissionError):
-            return "Fichier ouvert dans un autre programme ou accès refusé."
+            return REFUSE
         if getattr(e, "winerror", 0) in (39, 112) or e.errno == 28:
             return "Le disque d'arrivée est plein."
         return e.strerror or str(e)
@@ -253,7 +265,7 @@ class Execution:
         if ea is None:
             self._verifier_racines()
             return None, "Le fichier a disparu ou a été déplacé."
-        if ea != (taille, date):
+        if not _copie(a, taille, date):
             return None, "Le fichier a changé depuis l'analyse."
         if _etat(b) is not None:
             return None, "La place est déjà occupée ; rien n'a été écrasé."
@@ -276,11 +288,10 @@ class Execution:
                     g.write(x)
                     avance(len(x))
                 os.fsync(g.fileno())
-            if _etat(a) != (taille, date) or _empreinte(reel(p)) != h.hexdigest():
+            if _etat(a) != ea or _empreinte(reel(p)) != h.hexdigest():
                 os.remove(reel(p))
                 return None, "La copie ne correspond pas à l'original : elle a été retirée, l'original est intact."
-            s = os.stat(a)
-            os.utime(reel(p), ns=(s.st_atime_ns, s.st_mtime_ns))
+            os.utime(reel(p), ns=(os.stat(a).st_atime_ns, (date - EPOQUE) * 100))
             return h.hexdigest(), None
         except InterruptedError:
             os.remove(reel(p))
@@ -296,12 +307,12 @@ class Execution:
     def _transferer(self, n, e, avance, arreter):
         """D'un disque à l'autre : copie, contrôle, puis original mis de côté sur son disque."""
         de, vers, t, d = e["de"], e["vers"], e["taille"], e["date"]
-        if n not in self.verifies or (_etat(reel(vers)) != (t, d) and _etat(reel(vers + PARTIEL)) != (t, d)):
+        if n not in self.verifies or not (_copie(reel(vers), t, d) or _copie(reel(vers + PARTIEL), t, d)):
             h, m = self._copier(de, vers, t, d, avance, arreter)
             if m:
                 return m
             self._noter(g="verifie", n=n, h=h)
-        if _etat(reel(vers)) != (t, d):
+        if not _copie(reel(vers), t, d):
             try:
                 os.rename(reel(vers + PARTIEL), reel(vers))
             except OSError as x:
@@ -336,6 +347,12 @@ class Execution:
                     self._noter(g="erreur", n=n, m=m)
                 else:
                     self._noter(g="fait", n=n)
+            if self.erreurs:                             # pas de dossier vide pour un fichier qui n'est pas venu
+                for d in sorted(set(self.crees), key=lambda x: -x.count("\\")):
+                    try:
+                        os.rmdir(reel(d))                # refuse un dossier qui contient quelque chose
+                    except OSError:
+                        pass
             self._casse()
             if self.plan["vides"]:
                 self._retirer_vides()
@@ -385,7 +402,7 @@ class Execution:
             if m:
                 return m
         # l'original est de retour ; on ne retire la copie que si c'est bien la nôtre
-        if _etat(reel(e["vers"])) == (t, d):
+        if _copie(reel(e["vers"]), t, d):
             try:
                 os.remove(reel(e["vers"]))
             except OSError as x:
@@ -407,7 +424,7 @@ class Execution:
                     p = reel(e["vers"] + PARTIEL)
                     if e["vers"] + PARTIEL in self.partiels and _etat(p) is not None:
                         os.remove(p)
-                    if n in self.verifies and _etat(reel(e["vers"])) == o:
+                    if n in self.verifies and _copie(reel(e["vers"]), *o):
                         self._noter(g="fait", n=n)
                 elif _etat(reel(e["de"])) is None and _etat(reel(e["vers"])) == o:
                     self._noter(g="fait", n=n)
@@ -463,7 +480,7 @@ class Execution:
                 try:
                     if _etat(g) is None:
                         self._noter(g="libere", n=n)     # déjà retiré par l'utilisateur
-                    elif _etat(v) == (e["taille"], e["date"]) and _empreinte(v) == self.verifies.get(n) == _empreinte(g):
+                    elif _copie(v, e["taille"], e["date"]) and _empreinte(v) == self.verifies.get(n) == _empreinte(g):
                         os.remove(g)
                         self._noter(g="libere", n=n)
                     else:

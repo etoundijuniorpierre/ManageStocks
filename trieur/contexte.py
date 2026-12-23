@@ -24,6 +24,7 @@ VAGUES = {"video", "vidéo", "videos", "vidéos", "downloads", "download", "tele
 DISQUES = {"video_ts", "audio_ts", "bdmv", "hvdvd_ts", "certificate"}
 SYSTEME = {"$recycle.bin", "system volume information", "windows", "program files", "program files (x86)", "programdata", "appdata", "node_modules", ".git", ".venv", "venv", "__pycache__",
            "site-packages", "recovery", "$windows.~bt", "windowsapps"}
+REGLAGES = re.compile(r"\.(?!hack)[a-z0-9][\w-]*$")                # « .ssh », « .vscode » ; pas « .hack », qui est une série
 MARQUES_LOGICIEL = (".dll", ".pak", ".asar", ".unity3d", ".assets", ".sln", ".vcxproj", ".csproj", ".so", ".dylib", ".jar", ".uasset", ".prproj", ".aep")
 NOMS_PROJET = {"metadata.db", "metadata.opf", "package.json", "pyproject.toml", "setup.py", "requirements.txt", "cmakelists.txt", "makefile", "cargo.toml", "go.mod", "pom.xml", ".gitignore", "unins000.exe", "docker-compose.yml"}
 EXTRAIT = re.compile(r"(?:^|[\s._\-\[(])(?:sample|échantillon|trailers?|teasers?|bande[\s._-]?annonce|featurettes?|behind[\s._-]the[\s._-]scenes|making[\s._-]of|deleted[\s._-]scenes?|NCOP|NCED|creditless|clean[\s._-](?:op|ed))\d*[a-z]?(?:[\s._\-\])]|$)", re.I)
@@ -100,7 +101,7 @@ def ensembles(noms_par_dossier):
                 r["\\".join(parts[: i + 1])] = "Images d'une page web enregistrée."
             elif n in ("_originaux transférés", "_doublons"):
                 r["\\".join(parts[: i + 1])] = "Mis de côté par un tri précédent."
-            elif n in SYSTEME:
+            elif n in SYSTEME or REGLAGES.match(n):
                 r["\\".join(parts[: i + 1])] = "Dossier du système ou d'un programme."
         if d and any(n in NOMS_PROJET or n.endswith(MARQUES_LOGICIEL) for n in noms):
             r[d] = "Dossier d'un logiciel, d'un jeu ou d'un projet : à garder entier."

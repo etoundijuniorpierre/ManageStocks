@@ -23,6 +23,18 @@ def volume(chemin):
     return os.stat(p).st_dev
 
 
+def protege(chemin):
+    """Raison pour laquelle ce dossier ne doit pas être rangé (Windows, programmes et leurs données), ou None."""
+    p = os.path.normpath(os.path.abspath(str(chemin)))
+    lettre, reste = os.path.splitdrive(p)
+    parts = [x.lower() for x in reste.split("\\") if x]
+    if not parts and lettre.lower() == os.environ.get("SystemDrive", "C:").lower():
+        return "C'est le disque de Windows. Choisissez plutôt un dossier dedans, comme Vidéos ou Téléchargements."
+    if parts and parts[0] in ("windows", "windows.old", "program files", "program files (x86)", "programdata", "recovery", "$recycle.bin", "system volume information", "windowsapps") or "appdata" in parts:
+        return "Ce dossier appartient à Windows ou à des programmes : y déplacer des fichiers pourrait les casser. Choisissez un autre dossier."
+    return None
+
+
 def espace(chemin):
     u = shutil.disk_usage(str(chemin))
     return u.free, u.total

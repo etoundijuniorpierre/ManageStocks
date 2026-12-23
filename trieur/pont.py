@@ -63,6 +63,9 @@ class Pont:
 
     def dossiers(self, l):
         l = analyse._racines([os.path.normpath(str(x)) for x in l])
+        for p in l:
+            if m := disques.protege(p):
+                raise Demande(f"« {p} » : {m}")
         r = [self._dossier(p) for p in l]
         self.s.mem.regler("dossiers", l)
         return r
@@ -82,6 +85,8 @@ class Pont:
         for p in l:
             if not os.path.isdir(p):
                 raise Demande(f"« {p} » n'est plus accessible. Rebranchez le disque ou retirez ce dossier.")
+            if m := disques.protege(p):
+                raise Demande(f"« {p} » : {m}")
         self.travail, self.stop = "analyse", False
         try:
             self.s.analyser(l, self._suivi)

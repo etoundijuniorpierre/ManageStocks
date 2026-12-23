@@ -11,7 +11,7 @@ import zlib
 from dataclasses import dataclass
 from xml.etree import ElementTree
 
-from . import contexte
+from . import contexte, natif
 from .execution import reel
 
 
@@ -146,7 +146,7 @@ def _pdf(p, texte):
                 continue
             budget -= len(s)
             if b"BT" in s:
-                for t in re.finditer(rb"\[((?:[^\]\\]|\\.)*)\]\s*TJ|\(((?:[^()\\]|\\.)*)\)\s*(?:Tj|')", s):
+                for t in re.finditer(rb"\[((?:[^\[\]\\]|\\.)*)\]\s*TJ|\(((?:[^()\\]|\\.)*)\)\s*(?:Tj|')", s):
                     mots.append("".join(_chaine_pdf(x) for x in re.findall(rb"\(((?:[^()\\]|\\.)*)\)", t[1])) if t[1] is not None else _chaine_pdf(t[2]))
         v["texte"] = " ".join(mots)[:20000]
     return v
@@ -269,6 +269,8 @@ def valeurs(e, g, racine, regarder, texte=False):
     """Champs disponibles pour le modèle de rangement. « texte » : extrait servant aux règles."""
     stem = e.nom[: len(e.nom) - len(e.ext)] if e.ext else e.nom
     p = reel(f"{racine}\\{e.chemin}") if regarder else None
+    if p and natif.a_distance(p):
+        p = None
     x = e.ext.lower()
     v = {}
     try:

@@ -14,6 +14,7 @@ Range et renomme les fichiers d'un ou de plusieurs disques, avec une petite IA q
 - WebView2 est déjà dans Windows 11 et dans presque tous les Windows 10. **S'il manque, Trieur l'installe tout seul** à la première ouverture : il télécharge l'installateur sur le site de Microsoft, vérifie sa signature et le lance. Il faut Internet cette fois-là, et quelques minutes.
 - La première ouverture peut prendre jusqu'à une minute : l'antivirus examine un programme qu'il ne connaît pas. Ensuite, deux à trois secondes.
 - Le programme n'est pas signé. Windows peut afficher « Windows a protégé votre ordinateur » : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Pour la même raison, un antivirus peut le bloquer par erreur.
+- Certains antivirus protègent des dossiers comme Documents contre les rançongiciels. Trieur ne peut alors rien y déplacer et vous le dit : vos fichiers restent intacts. Pour continuer, autorisez `Trieur.exe` dans cette protection.
 
 ## Utiliser
 
@@ -36,6 +37,16 @@ Vos corrections sont retenues pour les fois suivantes.
 | Arrêt en plein travail | Au prochain lancement, il propose de reprendre ou de tout remettre. |
 
 **Mes règles** : dites quels fichiers ranger et où, avec des mots (« facture, reçu ») ou en cochant quelques exemples dans **Pas touchés**.
+
+## Vos disques
+
+- **Analyser ne modifie rien.** Trieur lit les noms et, pour certains fichiers, une petite partie du contenu.
+- **Ranger renomme.** Sur un même disque, le contenu des fichiers n'est ni recopié ni réécrit. D'un disque à l'autre, Trieur copie, compare, puis garde l'original.
+- **Rien n'est écrasé.** Un original n'est supprimé que si vous le demandez, après une nouvelle comparaison avec sa copie.
+- **Tout est annulable**, même après une coupure de courant ou un disque débranché.
+- Les dossiers de Windows et des programmes sont refusés. Les fichiers OneDrive « en ligne » ne sont pas téléchargés par l'analyse.
+- Trieur n'ouvre et n'exécute jamais les fichiers qu'il range. Ce n'est pas un antivirus : un fichier dangereux le reste une fois rangé.
+- Trieur ne mesure pas l'état de santé d'un disque. Si un disque ralentit ou fait du bruit, sauvegardez-le avant de le ranger.
 
 ## En ligne de commande
 

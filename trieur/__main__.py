@@ -36,6 +36,9 @@ def principal():
         for n, m in x.echecs_annulation.items():
             print("  ", x.etapes[n]["vers"], ":", m)
         return
+    for d in o.dossiers:
+        if m := disques.protege(d):
+            p.error(f"{d} : {m}")
     s = session.Session()
     if o.types:
         from .genres import GENRES
