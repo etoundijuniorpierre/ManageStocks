@@ -4,7 +4,7 @@ Range et renomme les fichiers d'un ou de plusieurs disques, avec une petite IA q
 
 ## Ouvrir l'application
 
-1. **[Téléchargez Trieur.zip](https://github.com/etoundijuniorpierre/ManageStocks/raw/main/livrable/Trieur.zip)** (8,4 Mo).
+1. **[Téléchargez Trieur.zip](https://github.com/etoundijuniorpierre/ManageStocks/raw/refs/heads/main/livrable/Trieur.zip)** (8,4 Mo).
 2. Décompressez toute l'archive : clic droit, puis **Extraire tout**.
 3. Ouvrez `Trieur.exe`. Pas d'installation, et Python n'est pas nécessaire.
 
