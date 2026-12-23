@@ -29,7 +29,7 @@ try:
 except ImportError:
     verite = None
 from trieur import analyse, disques, en_ligne, execution, fenetre, genres, installation, lecture, modeles, natif, nommage, pistes, pont, regles, session, titres
-from trieur.memoire import Memoire
+from trieur.memoire import Memoire, REGLAGES
 
 MKV = b"\x1a\x45\xdf\xa3"
 PROTEGE = disques.protege                                # les dossiers d'essai sont dans AppData, normalement protégé
@@ -1281,6 +1281,125 @@ class ChoixDesVersions(Disque):
 
     def p_(self, x):
         return str(self.d / x)
+
+
+class RevenirActualiserIgnorer(Disque):
+    """Marche arrière dans les doublons, relecture des dossiers, dossiers ignorés, façons d'afficher."""
+    ouvrir, demander, session, refuse = LePont.ouvrir, LePont.demander, UneSession.session, LePont.refuse
+    DOUBLES = ("A/Mushishi - 05 [1080p].mkv", "B/Mushishi - 05 [720p].mkv", "A/Mushishi - 06 [1080p].mkv", "B/Mushishi - 06 [720p].mkv")
+
+    def plan(self):
+        return sorted((e.cle, e.etat, e.dest) for e in self.p.s.a.elements)
+
+    def test_marche_arriere(self):
+        r = self.ouvrir(*self.DOUBLES)
+        self.assertEqual((r["doublons"], r["choisis"], r["retour"]), (2, 0, ""))
+        depart, g = self.plan(), self.demander("doublons")["groupes"]
+        self.assertEqual(self.demander("revenir")["doublons"], 2)            # rien à annuler : sans effet
+        r = self.demander("versions", g[0]["cle"], g[0]["versions"][1]["i"], "ecarter")
+        self.assertEqual((r["doublons"], r["choisis"], r["retour"]), (1, 1, "Mushishi - S01E05"))
+        un = self.plan()
+        r = self.demander("versions", None, None, "laisser")
+        self.assertEqual((r["doublons"], r["choisis"]), (0, 2))
+        f = {x["titre"]: x for x in self.demander("doublons")["faits"]}
+        self.assertEqual((f["Mushishi - S01E05"]["garde"], f["Mushishi - S01E05"]["autres"], f["Mushishi - S01E06"]["garde"], f["Mushishi - S01E06"]["autres"]), ("Mushishi - 05 [720p].mkv", "ecarter", "Mushishi - 06 [1080p].mkv", "laisser"))
+        r = self.demander("reprendre_choix", f["Mushishi - S01E05"]["cle"])
+        self.assertEqual((r["doublons"], r["choisis"]), (1, 1))
+        self.assertEqual(self.demander("revenir")["choisis"], 2)
+        self.demander("revenir")
+        self.assertEqual(self.plan(), un)
+        r = self.demander("revenir")
+        self.assertEqual((self.plan(), r["retour"]), (depart, ""))
+        self.assertIn("n'existe plus", self.refuse("reprendre_choix", "rien"))
+        self.assertIn("n'existe plus", self.refuse("versions", "rien", 0, "ecarter"))
+        self.assertEqual(self.demander("resume")["retour"], "")              # un choix refusé ne laisse rien à annuler
+
+    def test_actualiser(self):
+        self.ouvrir(*self.DOUBLES, "Zorglub.avi")
+        self.demander("versions", None, None, "ecarter")
+        r = self.demander("actualiser")
+        self.assertEqual((r["nouveaux"], r["disparus"], r["doublons"], r["choisis"]), (0, 0, 0, 2))
+        self.creer("A/Mushishi - 07.mkv", "C/Mushishi - 06 MULTi [1080p].mkv")
+        os.remove(self.d / "Zorglub.avi")
+        r = self.demander("actualiser")
+        self.assertEqual((r["nouveaux"], r["disparus"], r["doublons"], r["choisis"]), (2, 1, 1, 1))     # seul l'épisode 06 est à revoir
+        g = self.demander("doublons")["groupes"][0]
+        self.assertEqual([v["nom"] for v in g["versions"]], ["Mushishi - 06 MULTi [1080p].mkv", "Mushishi - 06 [1080p].mkv", "Mushishi - 06 [720p].mkv"])
+        self.assertEqual(self.etat(self.p.s.a)["A\\Mushishi - 07.mkv"], "sur")
+
+    def test_actualiser_interrompu(self):
+        """Arrêtée ou impossible, la relecture laisse le plan d'avant utilisable."""
+        self.ouvrir(*self.DOUBLES)
+        self.demander("versions", None, None, "ecarter")
+        avant = self.plan()
+        self.creer("A/Mushishi - 07.mkv")
+        suivi, self.p._suivi = self.p._suivi, lambda *a, **k: (setattr(self.p, "stop", True), suivi("", 0, True))
+        self.assertIn("arrêtée", self.refuse("actualiser"))
+        self.p._suivi = suivi
+        self.assertEqual(self.plan(), avant)
+        self.assertEqual(self.demander("revenir")["doublons"], 2)
+        self.assertEqual(self.demander("actualiser")["doublons"], 2)
+        self.assertEqual(self.etat(self.p.s.a)["A\\Mushishi - 07.mkv"], "sur")
+
+    def test_dossiers_ignores(self):
+        self.creer("Garder/Mushishi - 05.mkv", "Garder/Fond/Mushishi - 06.mkv", "Vrac/Mushishi - 07.mkv", "Vrac/Mushishi - 05.mkv", ".vscode/x.mkv")
+        os.makedirs(self.d / "Garder" / "Vide")
+        self.p = pont.Pont(self.session(), lambda *a, **k: None)
+        self.demander("dossiers", [str(self.d)])
+        self.assertEqual([(x["nom"], x["ignore"], x["contient"]) for x in self.demander("sous_dossiers", str(self.d))], [("Garder", False, False), ("Vrac", False, False)])
+        self.assertEqual(self.demander("ignorer", self.p_("Garder/Fond"), True)[0]["ignores"], [self.p_("Garder/Fond")])
+        self.assertEqual([(x["nom"], x["ignore"], x["contient"]) for x in self.demander("sous_dossiers", str(self.d))], [("Garder", False, True), ("Vrac", False, False)])
+        self.assertEqual(self.demander("ignorer", self.p_("garder"), True)[0]["ignores"], [self.p_("garder")])      # il contient l'autre
+        r = self.demander("analyser")
+        self.assertEqual((r["doublons"], r["laisses"], r["prets"]), (0, 3, 2))
+        self.assertEqual([x["raison"] for x in self.demander("laisses")][0], "Dossier ignoré à votre demande.")
+        self.assertEqual(self.demander("laisses", "")["total"], 3)
+        avant = self.photo()
+        self.demander("ranger")
+        apres = self.photo()
+        for i in (0, 1):                                                      # fichiers, puis dossiers : le vide reste aussi
+            self.assertEqual({x for x in avant[i] if x.startswith("Garder")}, {x for x in apres[i] if x.startswith("Garder")})
+        self.assertIn("Mushishi\\Saison 01\\Mushishi - S01E07.mkv", apres[0])
+        self.assertEqual(self.demander("ignorer", self.p_("Garder"), False)[0]["ignores"], [])
+        self.assertIn("contenu dans", self.refuse("ignorer", str(self.d), True))
+        self.assertIn("contenu dans", self.refuse("ignorer", os.path.dirname(str(self.d)), True))
+
+    def test_choisir_un_dossier_ignore(self):
+        """Le choisir lui-même l'emporte : on ne l'ignore que vu depuis un dossier plus grand."""
+        self.creer("Garder/Mushishi - 05.mkv")
+        a = self.analyser(reglages={**REGLAGES, "ignores": [str(self.d / "Garder")]})
+        self.assertEqual(a.elements[0].etat, "ignore")
+        a = analyse.analyser(self.d / "Garder", BASE, reglages={**REGLAGES, "ignores": [str(self.d / "Garder")]})
+        self.assertEqual(a.elements[0].etat, "sur")
+
+    def test_place_dans_un_dossier_ignore(self):
+        """Rien n'entre dans un dossier ignoré sans un oui."""
+        self.creer("Mushishi/Saison 01/Mushishi - S01E05.mkv", "Vrac/Mushishi - 06.mkv", "Vrac/Mushishi - 06.srt")
+        self.p = pont.Pont(self.session(), lambda *a, **k: None)
+        self.demander("dossiers", [str(self.d)])
+        self.demander("ignorer", self.p_("Mushishi"), True)
+        r = self.demander("analyser")
+        self.assertEqual((r["prets"], r["questions"]), (0, 1))
+        q = self.demander("questions")[0]
+        self.assertIn("ignoré", q["raison"])
+        r = self.demander("repondre", q["id"], "oui")
+        self.assertEqual((r["prets"], r["questions"]), (2, 0))
+
+    def test_affichages(self):
+        self.creer("Mushishi - 05.mkv")
+        self.p = pont.Pont(self.session(), lambda *a, **k: None)
+        self.assertEqual(self.demander("etat")["affichages"], dict(etagere="etagere", questions="toutes", doublons="cote", laisses="raison"))
+        self.demander("affichage", "doublons", "tableau")
+        self.demander("affichage", "etagere", "cartes")
+        self.assertEqual(self.demander("etat")["affichages"], dict(etagere="cartes", questions="toutes", doublons="tableau", laisses="raison"))
+        self.assertIn("inconnu", self.refuse("affichage", "doublons", "autre"))
+        page = (Path(pont.__file__).parent.parent / "donnees" / "page.html").read_text(encoding="utf-8")
+        vues = page[page.index("const VUES="):].split("\n")[0]
+        for k, l in pont.AFFICHAGES.items():                                  # la page propose les mêmes, dans le même ordre
+            self.assertEqual(tuple(re.findall(r'\["(\w+)","', vues[vues.index(k + ":[["):].split("]]")[0])), l)
+
+    def p_(self, rel):
+        return str(self.d / rel).replace("/", "\\")
 
 
 if __name__ == "__main__":

@@ -18,13 +18,17 @@ Range et renomme les fichiers d'un ou de plusieurs disques, avec une petite IA q
 
 ## Utiliser
 
-1. Choisissez un disque ou un dossier, ou plusieurs.
+1. Choisissez un disque ou un dossier, ou plusieurs. Pour laisser de côté un dossier qui est dedans, cliquez sur **Ignorer un dossier**.
 2. Cochez les types de fichiers à ranger (séries et films, livres, documents, photos, musique…).
 3. Cliquez sur **Analyser**. Rien ne bouge.
 4. Regardez l'étagère. Cliquez sur un titre pour voir l'avant et l'après, ou pour corriger. Répondez aux questions.
 5. Cliquez sur **Ranger**. Vous pourrez tout remettre comme avant, tout de suite ou plus tard dans **Historique**.
 
 Vos corrections sont retenues pour les fois suivantes.
+
+- **Actualiser** (ou F5) relit les dossiers si vous avez ajouté ou retiré des fichiers depuis l'analyse. Vos réponses sont gardées.
+- **Revenir en arrière** (ou Ctrl+Z), dans **Doublons**, annule le dernier choix, puis celui d'avant. **Changer** repose la question pour un seul doublon.
+- **L'affichage se choisit** en haut à droite de chaque onglet : étagère, cartes ou liste pour les titres ; côte à côte, tableau ou résumé pour les doublons. Trieur retient votre choix.
 
 | Situation | Ce que fait Trieur |
 |---|---|
@@ -34,6 +38,7 @@ Vos corrections sont retenues pour les fois suivantes.
 | Saison 1 hors dossier, saisons mélangées, dossiers « 2 », « 2nd season », « Saion 3 » | Chaque épisode va dans son `Saison 01`, `Saison 02`… Si la saison n'est pas sûre, il pose la question et votre réponse vaut pour tout le groupe. |
 | Sous-titres et fiches `.nfo` | Ils suivent leur vidéo et prennent son nom. |
 | Série éparpillée sur plusieurs disques | Il la réunit sur le disque qui a le plus de place. Il copie, vérifie, puis garde l'original dans `_Originaux transférés`. |
+| Dossier ignoré | Rien n'y est analysé, renommé ni déplacé, et rien n'y entre sans votre accord. |
 | Pas assez de place | Il dit combien il manque et quoi faire. |
 | Arrêt en plein travail | Au prochain lancement, il propose de reprendre ou de tout remettre. |
 

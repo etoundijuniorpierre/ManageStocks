@@ -203,7 +203,7 @@ def analyser(racines, base, memoire=None, reglages=None, liste=None, regarder=Tr
     seul = isinstance(racines, (str, Path))
     racines = _racines(racines)
     listes = [liste] if seul else (liste or [None] * len(racines))
-    els, dossiers, ill, lus = [], set(), [], []
+    els, dossiers, ill, lus, ignores = [], set(), [], [], []
     for r, racine in enumerate(racines):
         suivi(f"Lecture de {racine}", 0.02 + 0.2 * r / len(racines))
         ici, ds, x = inventorier(racine, listes[r], regarder, r)
@@ -211,8 +211,9 @@ def analyser(racines, base, memoire=None, reglages=None, liste=None, regarder=Tr
         for e in ici:
             noms_d[e.dossier].add(e.nom.lower())
         ens = contexte.ensembles(noms_d)
+        ignores.append(_ignores(racine, n.r["ignores"]))
         for e in ici:
-            e.ensemble = contexte.dans(e.dossier, ens) or ""
+            e.ensemble = contexte.dans(e.dossier.lower(), ignores[-1]) or contexte.dans(e.dossier, ens) or ""
         lus_r = [e for e in ici if e.role in ("video", "sous-titre", "info", "inconnu") and not e.ensemble]
         propres = []
         for e in lus_r:
@@ -245,7 +246,7 @@ def analyser(racines, base, memoire=None, reglages=None, liste=None, regarder=Tr
             for j in t.fichiers:
                 els[j].oeuvre = i
     a = Analyse(racines, els, oeuvres, n.nommer_oeuvres(oeuvres, els), dossiers, ill)
-    a.accepte, a.versions = set(accepte), dict(versions or {})
+    a.accepte, a.versions, a.ignores = set(accepte), dict(versions or {}), ignores
     if "video" in n.r["types"]:
         _ecouter(els, regarder, memoire, suivi)
     a.volumes = espaces or {r: (disques.volume(r), *disques.espace(r)) if regarder else (os.path.splitdrive(r)[0], 0, 0) for r in racines}
@@ -285,6 +286,12 @@ def _ecouter(els, regarder, memoire, suivi):
             neufs[k] = e.multi
     if memoire:
         memoire.retenir_audio(neufs)
+
+
+def _ignores(racine, chemins):
+    """{dossier relatif, en minuscules: raison} des dossiers que l'utilisateur a exclus de cette racine."""
+    r = racine.rstrip("\\/") + "\\"
+    return {c[len(r):].rstrip("\\/").lower(): "Dossier ignoré à votre demande." for c in chemins if dedans(c, racine) and len(c.rstrip("\\/")) > len(r) - 1}
 
 
 def _titres(els):
@@ -392,6 +399,10 @@ def placer(a, base, n, regarder=False, mes_regles=(), suivi=lambda t, p: None):
     if "video" in types:
         if n.r["multi"]:
             _marquer(a)
+    for e in a.elements:                                 # rien n'entre dans un dossier ignoré sans un « oui »
+        if e.dest and e.etat == SUR and e.cle not in a.accepte and contexte.dans(e.dest.rpartition("\\")[0].lower(), a.ignores[e.vers]):
+            e.etat, e.raison = VERIFIER, "Sa place serait dans un dossier que vous avez ignoré"
+    if "video" in types:
         _accompagner(a, n)
     for e in a.elements:
         if e.etat == SUR and e.dest == e.chemin and e.vers == e.rac:
@@ -588,7 +599,7 @@ def _doublons(a, n, regarder=False):
         ids.sort(key=lambda i: qualite(a.elements[i]), reverse=True)
         els = [a.elements[i] for i in ids]
         a.groupes[k] = ids
-        if all(e.cle in a.versions for e in els):
+        if choisi(a, els):
             _appliquer_choix(a, els)
             continue
         disq = len({a.volumes[a.racines[e.rac]][0] for e in els})
@@ -598,6 +609,11 @@ def _doublons(a, n, regarder=False):
                 e.etat, e.raison = DOUBLON, f"{len(ids)} versions du même {quoi}" + (f" sur {disq} disques" if disq > 1 else "")
                 if e.identique:
                     e.raison += " (copie identique)" if e.taille <= 3 << 20 else " (copie identique probable)"
+
+
+def choisi(a, els):
+    """L'utilisateur a-t-il choisi pour ce doublon ? Une version arrivée ou disparue depuis repose la question."""
+    return all(e.cle in a.versions for e in els) and any(a.versions[e.cle] == "principal" for e in els)
 
 
 def _appliquer_choix(a, els):

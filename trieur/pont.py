@@ -8,7 +8,7 @@ import re
 import sys
 import time
 
-from . import analyse, disques, en_ligne, execution, genres, modeles, natif, nommage, pistes, regles
+from . import analyse, contexte, disques, en_ligne, execution, genres, modeles, natif, nommage, pistes, regles
 from .session import Session, exporter
 
 PAGE = 400                                               # lignes envoyées d'un coup
@@ -18,6 +18,10 @@ TYPES = {"episode": None, "film": "film", "special": "special", "ova": "ova"}
 
 class Demande(ValueError):
     """Réponse impossible, avec une phrase à montrer telle quelle."""
+
+
+# Façons de montrer chaque onglet ; la première est celle d'origine.
+AFFICHAGES = {"etagere": ("etagere", "cartes", "liste"), "questions": ("toutes", "une"), "doublons": ("cote", "tableau", "resume"), "laisses": ("raison", "liste")}
 
 
 def _voix(e):
@@ -33,7 +37,7 @@ class Pont:
         self.s = session or Session()
         self.emettre, self.fenetre = emettre, fenetre
         self.stop, self.travail = False, ""
-        self._dernier = 0.0
+        self._dernier, self.heure = 0.0, ""
 
     # ---------- appels ----------
     def appeler(self, nom, args):
@@ -60,14 +64,47 @@ class Pont:
         sys_ = os.environ.get("SystemDrive", "C:").lower()
         return dict(dossiers=[self._dossier(p) for p in r["dossiers"] if os.path.isdir(p) and not disques.protege(p)], types=[dict(id=k, nom=g.nom, aide=g.aide, actif=k in r["types"]) for k, g in genres.GENRES.items()],
                     disques=[dict(racine=d.racine, nom=d.nom, libre=disques.taille(d.libre), part=1 - d.libre / max(1, d.total), systeme=d.racine.lower().startswith(sys_)) for d in disques.lister()],
-                    interrompu=self._tri(x) if x else None)
+                    interrompu=self._tri(x) if x else None, affichages=self._affichages(r))
+
+    def _affichages(self, r):
+        return {k: r["affichages"].get(k) if r["affichages"].get(k) in v else v[0] for k, v in AFFICHAGES.items()}
+
+    def affichage(self, onglet, vue):
+        """Façon de montrer un onglet, retenue d'une fois sur l'autre."""
+        r = self.s.mem.reglages()
+        if vue not in AFFICHAGES.get(onglet, ()):
+            raise Demande("Affichage inconnu.")
+        self.s.mem.regler("affichages", {**r["affichages"], onglet: vue})
 
     def _dossier(self, p):
         try:
             l, _ = disques.espace(p)
         except OSError:
             raise Demande(f"« {p} » n'est pas accessible.")
-        return dict(chemin=p, nom=os.path.basename(p.rstrip("\\")) or p, libre=disques.taille(l))
+        ign = [x for x in self.s.mem.reglages()["ignores"] if analyse.dedans(x, p) and not analyse.dedans(p, x)]
+        return dict(chemin=p, nom=os.path.basename(p.rstrip("\\")) or p, libre=disques.taille(l), ignores=sorted(ign, key=analyse._naturel))
+
+    # ---------- dossiers ignorés ----------
+    def sous_dossiers(self, p):
+        """Dossiers contenus dans p, pour choisir ceux à ignorer."""
+        ign = self.s.mem.reglages()["ignores"]
+        try:
+            with os.scandir(execution.reel(p)) as it:
+                noms = [x.name for x in it if x.is_dir(follow_symlinks=False)]
+        except OSError:
+            raise Demande(f"« {p} » n'est pas accessible.")
+        noms = [x for x in noms if x.lower() not in contexte.SYSTEME and not contexte.REGLAGES.match(x.lower()) and x.lower() not in ("_doublons", "_originaux transférés")]
+        return [dict(chemin=c, nom=x, ignore=any(analyse.dedans(c, y) for y in ign), contient=any(analyse.dedans(y, c) for y in ign)) for x in sorted(noms, key=analyse._naturel) for c in [analyse.joindre(p, x)]]
+
+    def ignorer(self, p, oui):
+        """Ajoute ou retire un dossier ignoré. Ignorer un dossier rend inutiles ceux qu'il contient."""
+        p = os.path.normpath(str(p))
+        r = self.s.mem.reglages()
+        if oui and not any(analyse.dedans(p, x) and not analyse.dedans(x, p) for x in r["dossiers"]):
+            raise Demande("Choisissez un dossier contenu dans ceux à analyser.")
+        l = [x for x in r["ignores"] if not analyse.dedans(x, p)]
+        self.s.mem.regler("ignores", l + [p] if oui else l)
+        return [self._dossier(x) for x in r["dossiers"] if os.path.isdir(x)]
 
     def dossiers(self, l, nouveau=""):
         """nouveau : dossier qui vient d'être choisi. Il remplace le disque ou le dossier qui le contient."""
@@ -95,6 +132,16 @@ class Pont:
         l = self.s.mem.reglages()["dossiers"]
         if not l:
             raise Demande("Choisissez d'abord un dossier.")
+        self._lire(l, lambda: self.s.analyser(l, self._suivi))
+        return self.resume()
+
+    def actualiser(self):
+        """Relit les mêmes dossiers : prend les fichiers ajoutés depuis, garde les réponses déjà données."""
+        self._exiger()
+        nouveaux, disparus = self._lire(self.s.racines, lambda: self.s.actualiser(self._suivi))
+        return dict(self.resume(), nouveaux=nouveaux, disparus=disparus)
+
+    def _lire(self, l, f):
         for p in l:
             if not os.path.isdir(p):
                 raise Demande(f"« {p} » n'est plus accessible. Rebranchez le disque ou retirez ce dossier.")
@@ -102,10 +149,11 @@ class Pont:
                 raise Demande(f"« {p} » : {m}")
         self.travail, self.stop = "analyse", False
         try:
-            self.s.analyser(l, self._suivi)
+            r = f()
         finally:
             self.travail = ""
-        return self.resume()
+        self.heure = time.strftime("%H:%M")
+        return r
 
     def _refaire(self):
         self.s.refaire()
@@ -116,7 +164,8 @@ class Pont:
             return None
         r, a = self.s.resume(), self.s.a
         q = self.questions()
-        return dict(prets=r["prets"], en_place=r["en_place"], questions=len(q), a_verifier=r["verifier"], doublons=sum(any(a.elements[i].etat == "doublon" for i in ids) for ids in a.groupes.values()),
+        faits = sum(self._choisi(ids) for ids in a.groupes.values())
+        return dict(heure=self.heure, racines=a.racines, choisis=faits, retour=self.s.passe[-1][0] if self.s.passe else "", prets=r["prets"], en_place=r["en_place"], questions=len(q), a_verifier=r["verifier"], doublons=sum(any(a.elements[i].etat == "doublon" for i in ids) for ids in a.groupes.values()),
                     laisses=r["laisses"], copier=disques.taille(r["copier"]) if r["copier"] else "", conseils=r["conseils"], illisibles=r["illisibles"], total=len(a.elements), disques=len(a.racines) > 1)
 
     def _vers(self, e):
@@ -172,7 +221,8 @@ class Pont:
             actifs = set(self.s.mem.reglages()["types"])
             c = collections.Counter((e.raison or "Laissé en place", e.genre if "non coché" in e.raison and e.genre not in actifs else "") for _, e in l)
             return [dict(raison=k, n=n, type=t) for (k, t), n in c.most_common()]
-        l = [(i, e) for i, e in l if (e.raison or "Laissé en place") == raison]
+        if raison:                                       # « » : tous, à la suite
+            l = [(i, e) for i, e in l if (e.raison or "Laissé en place") == raison]
         return dict(total=len(l), lignes=[self._ligne(i, e) for i, e in l[debut: debut + PAGE]])
 
     def ajouter_type(self, t):
@@ -346,20 +396,49 @@ class Pont:
             for i, e in zip(ids, els):
                 f = e.fiche
                 v.append(dict(i=i, nom=e.nom, dossier=os.path.dirname(e.cle), taille=disques.taille(e.taille), resolution=f.resolution if f else "", equipe=f.groupe if f else "", identique=bool(e.identique), voix=_voix(e), abime=e.abime))
-            r.append(dict(cle=k, titre=(els[0].dest.rpartition("\\")[2].rpartition(".")[0] or els[0].nom), versions=v))
-        return dict(total=len(l), groupes=r)
+            r.append(dict(cle=k, titre=self._titre(els[0]), versions=v))
+        faits = []                                       # les 200 premiers : au-delà, « revenir en arrière » suffit
+        for k, ids in a.groupes.items():
+            if len(faits) < 200 and self._choisi(ids):
+                g = next(a.elements[i] for i in ids if a.versions[a.elements[i].cle] == "principal")
+                faits.append(dict(cle=k, titre=self._titre(g), garde=g.nom, n=len(ids) - 1, autres=next((v for i in ids if (v := a.versions[a.elements[i].cle]) != "principal"), "")))
+        return dict(total=len(l), groupes=r, faits=faits)
+
+    def _titre(self, e):
+        return pistes.sans_marque(e.dest.rpartition("\\")[2]).rpartition(".")[0] or e.nom
+
+    def _choisi(self, ids):
+        a = self.s.a
+        return analyse.choisi(a, [a.elements[i] for i in ids])
+
+    def revenir(self):
+        """Marche arrière : annule le dernier choix de versions."""
+        self._exiger()
+        self.s.revenir()
+        return self.resume()
+
+    def reprendre_choix(self, cle):
+        """Repose la question pour un seul doublon."""
+        self._exiger()
+        if cle not in self.s.a.groupes:
+            raise Demande("Ce doublon n'existe plus.")
+        self.s.memoriser(self._titre(self.s.a.elements[self.s.a.groupes[cle][0]]))
+        self.s.reprendre_choix(cle)
+        self.s.replacer()
+        return self.resume()
 
     def versions(self, cle, i, autres):
         """cle None : tous les doublons d'un coup, en gardant la meilleure version."""
         self._exiger()
         if autres not in ("ecarter", "etiquette", "laisser"):
             raise Demande("Choix inconnu.")
+        if cle is not None and not (cle in self.s.a.groupes and int(i) in self.s.a.groupes[cle]):
+            raise Demande("Ce doublon n'existe plus.")
+        self.s.memoriser("tous les doublons d'un coup" if cle is None else self._titre(self.s.a.elements[int(i)]))
         if cle is None:
             self.s.choisir_tout(autres)
-        elif cle in self.s.a.groupes and int(i) in self.s.a.groupes[cle]:
-            self.s.choisir_versions(cle, self.s.a.elements[int(i)], autres)
         else:
-            raise Demande("Ce doublon n'existe plus.")
+            self.s.choisir_versions(cle, self.s.a.elements[int(i)], autres)
         self.s.replacer()
         return self.resume()
 

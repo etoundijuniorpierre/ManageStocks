@@ -14,6 +14,7 @@ class Session:
         self.a = None
         self.racines, self.liste, self.espaces = [], None, None
         self.accepte, self.versions, self.exclus = set(), {}, set()
+        self.passe = []                                  # choix de versions précédents, pour revenir en arrière
         self.regarder = True
 
     @property
@@ -29,7 +30,7 @@ class Session:
     # -- analyse
     def analyser(self, racines, suivi=lambda t, p: None, liste=None, regarder=True, espaces=None):
         self.racines, self.liste, self.regarder, self.espaces = list(racines), liste, regarder, espaces
-        self.accepte, self.versions, self.exclus = set(), {}, set()
+        self.accepte, self.versions, self.exclus, self.passe = set(), {}, set(), []
         self.mem.regler("dossiers", self.racines)
         return self.refaire(suivi, True)
 
@@ -47,6 +48,14 @@ class Session:
             self._inv = (self.racines, self.liste)
         self.a = analyse.analyser(self._inv[0], self.base, self.mem, None, self._inv[1], self.regarder, suivi, self.accepte, self.versions, self.espaces, self.exclus)
         return self.a
+
+    def actualiser(self, suivi=lambda t, p: None):
+        """Relit les dossiers en gardant les réponses déjà données. -> (fichiers nouveaux ou modifiés, fichiers disparus)"""
+        photo = lambda: {e.cle: (e.taille, e.date) for e in self.a.elements}
+        avant = photo()
+        self.refaire(suivi, True)
+        apres = photo()
+        return sum(avant.get(k) != v for k, v in apres.items()), sum(k not in apres for k in avant)
 
     def replacer(self):
         """Après un choix de versions : seul le plan change, la réponse est immédiate."""
@@ -100,6 +109,20 @@ class Session:
         for i in self.a.groupes[groupe]:
             e = self.a.elements[i]
             self.versions[e.cle] = "principal" if e is principal else autres
+
+    def memoriser(self, titre):
+        """À appeler avant de changer les choix de versions : « revenir en arrière » rendra ceux-ci."""
+        self.passe = self.passe[-99:] + [(titre, dict(self.versions))]
+
+    def revenir(self):
+        if self.passe:
+            self.versions = self.passe.pop()[1]
+            self.replacer()
+
+    def reprendre_choix(self, groupe):
+        """Ce doublon est de nouveau à choisir."""
+        for i in self.a.groupes[groupe]:
+            self.versions.pop(self.a.elements[i].cle, None)
 
     def choisir_tout(self, autres):
         """Pour chaque doublon : garder la meilleure version, traiter les autres de la même façon."""

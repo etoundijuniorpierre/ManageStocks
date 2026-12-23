@@ -5,9 +5,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <title>Trieur</title>
 <style>
-:root{color-scheme:light dark;--mur:#eef2f7;--carte:#fff;--encre:#1b2438;--doux:#55617a;--trait:#d3dbe7;--creux:#e3e9f1;--bleu:#2a4fc4;--sur-bleu:#fff;--bleu-pale:#e4eaff;--ambre:#f2b33d;--ambre-pale:#fff3d9;--corail:#c9472f;--vert:#23775f;--planche:#b9c4d4;--ombre:0 1px 2px #1b243814,0 6px 20px #1b243812;
+:root{color-scheme:light dark;--mur:#eef2f7;--carte:#fff;--encre:#1b2438;--doux:#55617a;--trait:#d3dbe7;--creux:#e3e9f1;--bleu:#2a4fc4;--bleu-vif:#1d3a9a;--sur-bleu:#fff;--sur-corail:#fff;--bleu-pale:#e4eaff;--ambre:#f2b33d;--ambre-pale:#fff3d9;--corail:#c9472f;--vert:#23775f;--planche:#b9c4d4;--ombre:0 1px 2px #1b243814,0 6px 20px #1b243812;
 --titre:"Bahnschrift","Segoe UI Variable Display","Segoe UI",sans-serif;--corps:"Segoe UI Variable Text","Segoe UI",sans-serif}
-@media (prefers-color-scheme:dark){:root{--mur:#161b26;--carte:#1f2635;--encre:#e9edf5;--doux:#a3aec3;--trait:#343e53;--creux:#2a3345;--bleu:#8aa5ff;--sur-bleu:#111a33;--bleu-pale:#27335a;--ambre:#f2b33d;--ambre-pale:#3a2f16;--corail:#ff8d74;--vert:#62c9aa;--planche:#465169;--ombre:0 1px 2px #0006,0 8px 24px #0005}}
+@media (prefers-color-scheme:dark){:root{--mur:#161b26;--carte:#1f2635;--encre:#e9edf5;--doux:#a3aec3;--trait:#343e53;--creux:#2a3345;--bleu:#8aa5ff;--bleu-vif:#b3c4ff;--sur-bleu:#111a33;--sur-corail:#2b0a04;--bleu-pale:#27335a;--ambre:#f2b33d;--ambre-pale:#3a2f16;--corail:#ff8d74;--vert:#62c9aa;--planche:#465169;--ombre:0 1px 2px #0006,0 8px 24px #0005}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--mur);color:var(--encre);font:14.5px/1.5 var(--corps);display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -19,10 +19,11 @@ button{border:0;background:none;cursor:pointer;padding:0;text-align:inherit}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--bleu);outline-offset:2px;border-radius:8px}
 .b{padding:8px 14px;border-radius:9px;background:var(--carte);box-shadow:inset 0 0 0 1px var(--trait);white-space:nowrap}
+.b,.puce,.onglet,.piste,.x{transition:background .12s,color .12s,box-shadow .12s}
 .b:hover:not(:disabled){background:var(--creux)}
-.b.p{background:var(--bleu);color:var(--sur-bleu);box-shadow:none;font-weight:600}.b.p:hover:not(:disabled){filter:brightness(1.1)}
-.b.g{padding:13px 24px;font-size:16px;border-radius:11px}.b.nu{background:none;box-shadow:none}.b.nu:hover{background:var(--creux)}
-.b.danger{color:var(--corail)}
+.b.p{background:var(--bleu);color:var(--sur-bleu);box-shadow:none;font-weight:600}.b.p:hover:not(:disabled){background:var(--bleu-vif);color:var(--sur-bleu)}
+.b.g{padding:13px 24px;font-size:16px;border-radius:11px}.b.nu{background:none;box-shadow:none}
+.b.danger{color:var(--corail)}.b.danger:hover:not(:disabled){background:var(--corail);color:var(--sur-corail);box-shadow:none}
 input[type=text],select{width:100%;padding:8px 11px;border-radius:8px;border:1px solid var(--trait);background:var(--carte);user-select:text}
 select{width:auto;max-width:100%}
 .ligne{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pousse{flex:1}.pile{display:grid;gap:14px}
@@ -41,16 +42,16 @@ main{flex:1;overflow:auto;padding:18px 26px 28px;scrollbar-gutter:stable}
 @keyframes poser2{from{transform:translateY(-40px) rotate(168deg);opacity:0}}
 .disques{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:12px}
 .disque{background:var(--carte);border-radius:14px;padding:15px 16px;box-shadow:var(--ombre);display:grid;gap:5px;align-content:start;border:2px solid transparent;transition:transform .15s}
-.disque:hover{transform:translateY(-2px)}.disque[aria-pressed=true]{border-color:var(--bleu);background:var(--bleu-pale)}
+.disque:hover{transform:translateY(-2px);border-color:var(--trait)}.disque[aria-pressed=true]{border-color:var(--bleu);background:var(--bleu-pale)}
 .disque strong{font:600 17px var(--titre)}
 .jauge{height:7px;border-radius:9px;background:var(--creux);overflow:hidden;margin-top:5px}.jauge i{display:block;height:100%;background:var(--bleu);border-radius:9px}.jauge.plein i{background:var(--corail)}
-.disque.plus{border:2px dashed var(--trait);background:none;box-shadow:none;place-content:center;text-align:center;min-height:98px}
+.disque.plus{border:2px dashed var(--trait);background:none;box-shadow:none;place-content:center;text-align:center;min-height:98px}.disque.plus:hover{border-color:var(--bleu)}
 .choisis{display:grid;gap:8px;margin-top:12px}
-.choisi{display:flex;align-items:center;gap:12px;background:var(--carte);border-radius:10px;padding:8px 8px 8px 14px;box-shadow:inset 0 0 0 1px var(--trait)}
-.choisi span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.choisi{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;background:var(--carte);border-radius:10px;padding:8px 8px 8px 14px;box-shadow:inset 0 0 0 1px var(--trait)}
+.choisi>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .puces{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .puce{padding:7px 14px;border-radius:99px;background:var(--carte);box-shadow:inset 0 0 0 1px var(--trait)}
-.puce[aria-pressed=true]{background:var(--encre);color:var(--mur);box-shadow:none}
+.puce:hover{background:var(--creux)}.puce[aria-pressed=true]{background:var(--encre);color:var(--mur);box-shadow:none}.puce[aria-pressed=true]:hover{background:color-mix(in srgb,var(--encre) 84%,var(--mur))}
 .avis{background:var(--ambre-pale);border-radius:12px;padding:13px 16px;display:grid;gap:8px}.avis p+p{margin-top:0}
 /* attente */
 #attente .vue{max-width:560px;padding-top:15vh;display:grid;gap:18px}
@@ -59,7 +60,7 @@ main{flex:1;overflow:auto;padding:18px 26px 28px;scrollbar-gutter:stable}
 /* résultat */
 .onglets{display:flex;gap:4px;margin:20px 0 22px;align-items:center;flex-wrap:wrap}
 .onglet{padding:8px 14px;border-radius:9px;font-weight:600;color:var(--doux)}.onglet:hover{background:var(--creux)}
-.onglet[aria-selected=true]{background:var(--carte);color:var(--encre);box-shadow:var(--ombre)}
+.onglet[aria-selected=true],.onglet[aria-selected=true]:hover{background:var(--carte);color:var(--encre);box-shadow:var(--ombre)}
 .nb{display:inline-block;min-width:22px;padding:0 7px;margin-left:6px;border-radius:9px;background:var(--creux);font-size:12.5px;text-align:center;font-variant-numeric:tabular-nums}
 .nb.q{background:var(--ambre);color:#2a1d00}
 #filtre{width:230px}
@@ -82,17 +83,39 @@ background:repeating-linear-gradient(to bottom,transparent 0 var(--h),var(--plan
 .noms{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:13px;color:var(--doux)}.noms li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fichiers{display:grid}.tete-d{padding:14px 0 6px;flex-wrap:nowrap}.tete-d h3{min-width:0;overflow-wrap:anywhere}
 .fichier{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--trait);align-items:center;user-select:text}
-.fichier div{min-width:0;overflow-wrap:anywhere}.fichier .av{color:var(--doux);font-size:13px}.fichier .ap{font-weight:600}.fichier .no{font-size:12.5px;color:var(--doux)}
+.coches .fichier{grid-template-columns:16px minmax(0,1fr) auto}.fichier div{min-width:0;overflow-wrap:anywhere}.fichier .av{color:var(--doux);font-size:13px}.fichier .ap{font-weight:600}.fichier .no{font-size:12.5px;color:var(--doux)}
 .versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:12px}
 .version{border-radius:11px;box-shadow:inset 0 0 0 1px var(--trait);padding:12px 14px;display:grid;gap:6px;align-content:space-between}.version.top{box-shadow:inset 0 0 0 2px var(--vert)}
 .version p{overflow-wrap:anywhere}.sceau{color:var(--vert);font-weight:600;font-size:12.5px}.abime{color:var(--corail);font-weight:600}
 .choix{display:grid;gap:6px}.choix label{display:flex;gap:10px;align-items:flex-start}.choix input{margin-top:4px;accent-color:var(--bleu)}
 details{background:var(--carte);border-radius:12px;box-shadow:var(--ombre)}details+details{margin-top:10px}
-summary{padding:13px 18px;cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none;border-radius:12px}summary::before{content:"";width:7px;height:7px;border:solid var(--doux);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}details[open] summary::before{transform:rotate(45deg)}
+summary{padding:13px 18px;cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none;border-radius:12px}summary::before{content:"";width:7px;height:7px;border:solid var(--doux);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}details[open]>summary::before{transform:rotate(45deg)}summary:hover{background:var(--creux)}
 details>div{padding:0 18px 12px}
 .vide{text-align:center;padding:60px 20px;color:var(--doux);display:grid;gap:8px;justify-items:center}
 footer{background:var(--carte);border-top:1px solid var(--trait);padding:12px 26px}
 footer>div{max-width:1240px;margin:0 auto;display:flex;gap:12px;align-items:center}
+/* façons d'afficher */
+.segments{display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--creux)}
+.segments button{padding:5px 11px;border-radius:7px;font-size:13px;color:var(--doux);transition:background .12s,color .12s}.segments button:hover{color:var(--encre);background:color-mix(in srgb,var(--carte) 55%,transparent)}
+.segments button[aria-pressed=true]{background:var(--carte);color:var(--encre);font-weight:600;box-shadow:0 1px 2px #0003}
+.cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px}
+.livre{aspect-ratio:3/4;border-radius:4px 9px 9px 4px;padding:16px 13px 12px 19px;display:flex;flex-direction:column;gap:8px;min-width:0;box-shadow:inset 7px 0 0 #0000001f,inset 8px 0 0 #ffffff2e,var(--ombre);transition:transform .18s cubic-bezier(.2,.8,.3,1.2)}
+.livre:hover,.livre:focus-visible{transform:translateY(-4px)}
+.livre b{font:600 17px/1.18 var(--titre);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.livre small{margin-top:auto;font:600 12px/1.4 var(--titre)}
+.table{width:100%;border-collapse:collapse;font-size:13.5px}.table th{font-weight:600;color:var(--doux);text-align:left;font-size:12.5px}
+.table th,.table td{padding:8px 10px;border-top:1px solid var(--trait);vertical-align:middle;overflow-wrap:anywhere}.table thead th{border-top:0;white-space:nowrap}.table.fixe{table-layout:fixed}.table.fixe th:first-child{width:46%}.table .d{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.table tbody tr.clic{cursor:pointer}.table tbody tr:hover td{background:color-mix(in srgb,var(--creux) 55%,transparent)}
+.table .groupe td,.table .groupe:hover td{background:none;padding-top:20px;font:600 15px var(--titre)}.table tr.top td:first-child{box-shadow:inset 3px 0 0 var(--vert)}
+.pastille{display:inline-block;width:10px;height:22px;border-radius:2px 2px 1px 1px;vertical-align:middle;margin-right:11px}
+.table .lien{font-weight:600;text-align:left}.table .lien:hover{text-decoration:underline}
+.court{padding:12px 18px}.court .ligne{flex-wrap:nowrap}.court .pousse{min-width:0;overflow-wrap:anywhere}
+.tetiere-r{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.ignores{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex-basis:100%;padding:2px 0 4px}
+.ignore{display:flex;align-items:center;gap:4px;padding:1px 3px 1px 11px;border-radius:99px;background:var(--creux);font-size:13px;max-width:100%}.ignore span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ignore .x{width:24px;height:24px;font-size:15px;border-radius:99px}.ignore .x:hover{background:var(--carte)}
+.branche .branche{margin-left:30px}.rang{display:flex;align-items:center;gap:4px;border-radius:9px;padding:2px 6px 2px 2px}.rang:hover{background:var(--creux)}
+.rang label{display:flex;gap:10px;align-items:center;flex:1;min-width:0;padding:5px 0;cursor:pointer;overflow-wrap:anywhere}.rang input{accent-color:var(--bleu);width:16px;height:16px;flex:none}.rang.mis label span{color:var(--doux);text-decoration:line-through}
+.plier{width:28px;height:28px;display:grid;place-items:center;border-radius:7px;flex:none}.plier::before{content:"";width:7px;height:7px;border:solid var(--doux);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}.plier[aria-expanded=true]::before{transform:rotate(45deg)}
 /* fini */
 #fini .vue{max-width:640px;padding-top:9vh;display:grid;gap:20px}
 /* panneaux */
@@ -129,12 +152,13 @@ dialog.cote{margin:0 0 0 auto;height:100vh;max-height:100vh;border-radius:18px 0
   <div><button class="b" id="arreter">Arrêter</button></div>
 </div></main>
 <main id="resultat" hidden><div class="vue">
-  <div class="pile" style="gap:6px"><h1 id="r-titre"></h1><p class="doux" id="r-sous"></p></div>
+  <div class="tetiere-r"><div class="pile" style="gap:6px"><h1 id="r-titre"></h1><p class="doux" id="r-sous"></p></div>
+    <div class="ligne"><span class="doux petit" id="r-heure"></span><button class="b" id="ignorer">Dossiers ignorés</button><button class="b" id="actualiser" title="Relire les dossiers, en gardant vos réponses (F5)">Actualiser</button></div></div>
   <div class="avis" id="conseils" style="margin-top:16px" hidden></div>
-  <div class="onglets" role="tablist"><div class="ligne" id="onglets" style="gap:4px"></div><span class="pousse"></span><input type="text" id="filtre" placeholder="Chercher un titre" aria-label="Chercher un titre"></div>
+  <div class="onglets" role="tablist"><div class="ligne" id="onglets" style="gap:4px"></div><span class="pousse"></span><div class="segments" id="affichage" role="group" aria-label="Façon d'afficher"></div><input type="text" id="filtre" placeholder="Chercher un titre" aria-label="Chercher un titre"></div>
   <div id="contenu"></div>
 </div></main>
-<footer id="bas" hidden><div><span class="doux" id="bas-texte"></span><span class="pousse"></span><button class="b" id="exporter">Enregistrer le plan</button><button class="b p g" id="ranger"></button></div></footer>
+<footer id="bas" hidden><div><span class="doux" id="bas-texte"></span><span class="pousse"></span><button class="b" id="marche-arriere" title="Annuler le dernier choix (Ctrl+Z)" hidden>Revenir en arrière</button><button class="b" id="exporter">Enregistrer le plan</button><button class="b p g" id="ranger"></button></div></footer>
 <main id="fini" hidden><div class="vue" id="fini-vue"></div></main>
 <div id="toast" role="alert" popover="manual"></div>
 <script>
@@ -152,7 +176,7 @@ const faire=async f=>{try{return await f()}catch(e){dire(e.message)}};
 const evts={suivi(m){$("fait").textContent=m.texte;$("barre").style.width=Math.round(m.part*100)+"%"},
   fermer(){panneau("Un rangement est en cours",["Vous pouvez l'arrêter proprement. Au prochain lancement, vous pourrez le reprendre ou tout remettre comme avant."],[["Arrêter et fermer",()=>poster({f:"quitter"})],["Continuer le rangement",null,"p"]])}};
 // ---------- écrans ----------
-let R=null,onglet="etagere",E=null;
+let R=null,onglet="etagere",E=null,A={};
 const ecran=n=>{for(const x of["accueil","attente","resultat","fini"])$(x).hidden=x!==n;$("bas").hidden=n!=="resultat";for(const x of["m-regles","m-historique","m-reglages","retour"])$(x).disabled=n==="attente"};
 const travail=async(titre,f)=>{$("attente-titre").textContent=titre;$("fait").textContent="";$("barre").style.width="0";$("arreter").disabled=false;$("arreter").textContent="Arrêter";ecran("attente");return f()};
 $("arreter").onclick=()=>{poster({f:"arreter"});$("arreter").disabled=true;$("arreter").textContent="Arrêt après le fichier en cours…"};
@@ -166,7 +190,7 @@ function panneau(titre,corps,boutons=[["Fermer"]],{cote,large,sous}={}){
   d.addEventListener("close",()=>d.remove());d.addEventListener("click",e=>{if(e.target===d&&cote)fermer()});
   document.body.append(d);d.showModal();(d.querySelector(".corps input[type=text]")||d.querySelector(".pied .p")||d.querySelector(".pied button"))?.focus();return d}
 // ---------- accueil ----------
-async function accueil(){E=await appel("etat");ecran("accueil");dessiner()}
+async function accueil(){E=await appel("etat");A=E.affichages;ecran("accueil");dessiner()}
 let choix=false;
 function dessiner(){
   const a=E.dossiers.map(d=>d.chemin.toLowerCase());
@@ -176,7 +200,8 @@ function dessiner(){
     return h("button",{class:"disque","aria-pressed":d.systeme?null:String(mis),onclick:()=>d.systeme?choisir():mettre(mis?ch.filter(x=>x.toLowerCase()!==d.racine.toLowerCase()):[...ch,d.racine])},
       h("strong",{},d.nom+" ("+d.racine.slice(0,2)+")"),h("span",{class:"doux petit"},d.systeme?"Disque de Windows : choisissez un dossier dedans":d.libre+" libres"),h("span",{class:"jauge"+(d.part>.92?" plein":"")},h("i",{style:`width:${Math.round(d.part*100)}%`})))}),
     h("button",{class:"disque plus",onclick:choisir},h("strong",{},"Choisir un dossier"),h("span",{class:"doux petit"},"Téléchargements, Vidéos…")));
-  vider($("choisis"),E.dossiers.map(d=>h("div",{class:"choisi"},h("span",{title:d.chemin},d.chemin),h("span",{class:"doux petit"},d.libre+" libres"),h("button",{class:"x","aria-label":"Retirer "+d.chemin,onclick:()=>mettre(ch.filter(x=>x!==d.chemin))},"×"))));
+  vider($("choisis"),E.dossiers.map(d=>h("div",{class:"choisi"},h("span",{title:d.chemin},d.chemin),h("span",{class:"doux petit"},d.libre+" libres"),h("button",{class:"b nu petit",onclick:()=>ignorer([d.chemin],l=>{if(l){E.dossiers=l;dessiner()}})},"Ignorer un dossier"),h("button",{class:"x","aria-label":"Retirer "+d.chemin,onclick:()=>mettre(ch.filter(x=>x!==d.chemin))},"×"),
+    d.ignores.length?h("div",{class:"ignores"},h("span",{class:"doux petit"},"Ignorés :"),d.ignores.map(p=>h("span",{class:"ignore",title:p},h("span",{},p.slice(d.chemin.replace(/\\?$/,"\\").length)),h("button",{class:"x","aria-label":"Ne plus ignorer "+p,onclick:()=>faire(async()=>{E.dossiers=await appel("ignorer",p,false);dessiner()})},"×")))):null)));
   vider($("types"),E.types.map(t=>h("button",{class:"puce","aria-pressed":String(t.actif),title:t.aide,onclick:()=>faire(async()=>{t.actif=!t.actif;await appel("types",E.types.filter(x=>x.actif).map(x=>x.id));dessiner()})},t.nom)));
   const et=$("etal");if(!et.children.length)et.append(...E.types.map((t,i)=>h("span",{style:"--i:"+i},t.nom)));
   E.types.forEach((t,i)=>{const x=et.children[i].style,[f,c]=TEINTES[[0,3,1,4,6,9,2,8,7,5][i%10]];x.background=t.actif?f:"";x.color=t.actif?c:"";x.height=Math.max(86+i*17%22,t.nom.length*6.3+18)+(t.actif?8:0)+"px"});
@@ -189,35 +214,66 @@ function dessiner(){
 $("retour").onclick=()=>faire(accueil);
 $("analyser").onclick=lancer;
 async function lancer(){try{R=await travail("Je regarde vos fichiers",()=>appel("analyser"));onglet=R.prets||!R.questions?"etagere":"questions";$("filtre").value="";ecran("resultat");await montrer(true)}catch(e){await accueil();dire(e.message)}}
+async function actualiser(message){
+  if(!R)return;
+  try{const r=await travail("Je regarde ce qui a changé",()=>appel("actualiser"));ecran("resultat");await maj(r);
+    dire(message||[r.nouveaux?s(r.nouveaux,"fichier nouveau ou modifié","fichiers nouveaux ou modifiés"):"",r.disparus?s(r.disparus,"fichier disparu","fichiers disparus"):""].filter(Boolean).join(", ")+(r.nouveaux||r.disparus?". Vos réponses sont gardées.":"Rien n'a changé dans vos dossiers."))}
+  catch(e){ecran("resultat");dire(e.message)}}
+$("actualiser").onclick=()=>actualiser();
+$("ignorer").onclick=()=>ignorer(R.racines,l=>{if(l)actualiser("Le plan tient compte des dossiers ignorés. Vos réponses sont gardées.")});
+const reculer=()=>agir("revenir");$("marche-arriere").onclick=reculer;
+addEventListener("keydown",e=>{const c=e.ctrlKey&&!e.altKey&&e.key.toLowerCase();
+  if(e.key==="F5"||c==="r"){e.preventDefault();if(!$("resultat").hidden&&!document.querySelector("dialog"))actualiser()}
+  else if(c==="z"&&!$("marche-arriere").hidden&&!$("marche-arriere").disabled&&!document.querySelector("dialog")&&e.target.type!=="text"){e.preventDefault();reculer()}});
+// Dossiers à laisser de côté : une liste qui se déplie. suite(l) reçoit les dossiers à jour, ou rien si rien n'a changé.
+function ignorer(racines,suite){
+  let nouveau=null;
+  const branche=async(p,z)=>{const l=await appel("sous_dossiers",p);vider(z,l.length?l.map(rang):h("p",{class:"doux petit",style:"padding:4px 8px"},"Aucun dossier dedans."))};
+  const rang=x=>{let lu=false;const z=h("div",{hidden:true}),c=h("input",{type:"checkbox",checked:x.ignore}),pl=h("button",{class:"plier","aria-expanded":"false","aria-label":"Voir les dossiers de "+x.nom}),r=h("div",{class:"rang"},pl,h("label",{},c,h("span",{},x.nom)));
+    const ouvrir=o=>faire(async()=>{if(o&&!lu){lu=true;await branche(x.chemin,z)}z.hidden=!o;pl.setAttribute("aria-expanded",o)}),peindre=()=>{r.classList.toggle("mis",c.checked);pl.style.visibility=c.checked?"hidden":""};
+    pl.onclick=()=>ouvrir(z.hidden);c.onchange=()=>faire(async()=>{try{nouveau=await appel("ignorer",x.chemin,c.checked)}catch(e){c.checked=!c.checked;throw e}lu=false;peindre();if(c.checked)ouvrir(false)});
+    peindre();if(x.contient&&!x.ignore)ouvrir(true);return h("div",{class:"branche","data-nom":x.nom.toLowerCase()},r,z)};
+  const f=h("input",{type:"text",placeholder:"Chercher un dossier","aria-label":"Chercher un dossier"}),zones=racines.map(p=>[p,h("div",{},h("p",{class:"doux petit"},"Lecture…"))]);
+  f.oninput=()=>{const t=f.value.toLowerCase().trim();for(const[,z]of zones)for(const b of z.children)if(b.dataset.nom!=null)b.hidden=!b.dataset.nom.includes(t)};
+  const d=panneau("Quels dossiers ignorer ?",[f,...zones.map(([p,z])=>h("section",{},racines.length>1?h("h3",{style:"margin-bottom:6px"},p):null,z))],[["Terminé",null,"p"]],{large:true,sous:"Les fichiers des dossiers cochés ne sont ni analysés ni déplacés."});
+  d.addEventListener("close",()=>suite(nouveau));for(const[p,z]of zones)faire(()=>branche(p,z))}
 // ---------- résultat ----------
 const maj=async r=>{if(r===undefined)return;R=r;await montrer()};
 const agir=(...a)=>faire(async()=>maj(await appel(...a)));
 const O=()=>[["etagere","Étagère",null],["questions","Questions",R.questions],["doublons","Doublons",R.doublons],["laisses","Pas touchés",R.laisses]];
+const VUES={etagere:[["etagere","Étagère"],["cartes","Cartes"],["liste","Liste"]],questions:[["toutes","Toutes"],["une","Une par une"]],doublons:[["cote","Côte à côte"],["tableau","Tableau"],["resume","Résumé"]],laisses:[["raison","Par raison"],["liste","Liste"]]};
 async function montrer(neuf){
-  if((onglet==="questions"&&!R.questions)||(onglet==="doublons"&&!R.doublons))onglet="etagere";
+  if((onglet==="questions"&&!R.questions)||(onglet==="doublons"&&!R.doublons&&!R.choisis&&!R.retour))onglet="etagere";
   const q=R.questions,d=R.doublons;
   $("r-titre").textContent=!R.prets&&!q&&!d?(R.en_place?"Tout est déjà rangé.":"Rien à ranger ici."):q?`Presque prêt : ${s(q,"question")} pour vous.`:"Tout est prêt.";
   $("r-sous").textContent=[R.prets?s(R.prets,"fichier")+" à ranger":"",R.en_place?nb(R.en_place)+" déjà en place":"",d?s(d,"doublon")+" à départager":"",R.laisses?nb(R.laisses)+" laissés en place":""].filter(Boolean).join(", ")+"."+(R.copier?` ${R.copier} à copier d'un disque à l'autre.`:"")+(R.illisibles?` ${s(R.illisibles,"dossier")} illisibles.`:"");
   $("conseils").hidden=!R.conseils.length;vider($("conseils"),R.conseils.map(t=>h("p",{},t)));
   vider($("onglets"),O().map(([k,t,n])=>h("button",{class:"onglet",role:"tab","aria-selected":String(k===onglet),onclick:()=>{onglet=k;faire(()=>montrer())}},t,n?h("span",{class:"nb"+(k==="questions"?" q":"")},nb(n)):null)));
-  $("filtre").hidden=onglet!=="etagere";
+  vider($("affichage"),VUES[onglet].map(([k,t])=>h("button",{"aria-pressed":String(A[onglet]===k),onclick:()=>{if(A[onglet]===k)return;A[onglet]=k;faire(async()=>{await montrer();await appel("affichage",onglet,k)})}},t)));
+  $("r-heure").textContent=R.heure?"Analyse de "+R.heure:"";
+  $("filtre").hidden=onglet!=="etagere";$("marche-arriere").hidden=onglet!=="doublons";$("marche-arriere").disabled=!R.retour;
   $("ranger").disabled=!R.prets;$("ranger").textContent=R.prets?`Ranger ${s(R.prets,"fichier")}`:"Rien à ranger";
-  $("bas-texte").textContent=q||d?"Ce qui est en question reste où il est.":"";
+  $("bas-texte").textContent=onglet==="doublons"&&R.retour?"Dernier choix : "+R.retour:q||d?"Ce qui est en question reste où il est.":"";
   const c=$("contenu");await vues[onglet](c,neuf)}
 let att;$("filtre").oninput=()=>{clearTimeout(att);att=setTimeout(()=>faire(()=>vues.etagere($("contenu"))),180)};
 const TEINTES=[["#27408b","#fff"],["#f2b33d","#2a1d00"],["#b93f29","#fff"],["#23705d","#fff"],["#6a4c93","#fff"],["#dfe5ee","#1b2438"],["#4a5a80","#fff"],["#dd93ab","#2b0f1a"],["#566f2b","#fff"],["#2b6a92","#fff"]];
-const hache=t=>{let n=7;for(const c of t)n=(n*31+c.codePointAt(0))>>>0;return n};
+let rang=0,autres="ecarter";const hache=t=>{let n=7;for(const c of t)n=(n*31+c.codePointAt(0))>>>0;return n};
 const vues={
 async etagere(c,neuf){
   const l=await appel("etagere",$("filtre").value);if(onglet!=="etagere")return;
   if(!l.length)return vider(c,h("div",{class:"vide"},h("h2",{},$("filtre").value?"Aucun titre ne correspond.":"L'étagère est vide."),h("p",{},$("filtre").value?"Essayez un mot plus court.":"Répondez aux questions, ou cochez d'autres types de fichiers à l'accueil.")));
   const r=new Map;l.forEach(x=>r.set(x.rayon,[...(r.get(x.rayon)||[]),x]));let i=0,av=-1;
+  const teinte=o=>{const k=hache(o.titre);let z=k%TEINTES.length;if(z===av)z=(z+3)%TEINTES.length;av=z;return TEINTES[z]},combien=o=>s(o.n,o.quoi)+(o.saisons>1?", "+o.saisons+" saisons":"");
+  const rayon=f=>vider(c,[...r].map(([n,x])=>h("section",{class:"rayon"},h("h2",{},n," ",h("span",{class:"nb"},nb(x.length))),f(x,n))));
+  if(A.etagere==="cartes")return rayon(x=>h("div",{class:"cartes"},x.map(o=>{const[f,t]=teinte(o);return h("button",{class:"livre",style:`background:${f};color:${t}`,title:o.titre,onclick:()=>faire(()=>detail(o))},h("b",{},o.titre),h("small",{},combien(o),h("br"),o.taille))})));
+  if(A.etagere==="liste")return rayon((x,n)=>h("div",{class:"carte",style:"padding:6px 10px"},h("table",{class:"table fixe"},h("thead",{},h("tr",{},["Titre","Contenu","État"].map(t=>h("th",{scope:"col"},t)),h("th",{class:"d",scope:"col"},"Taille"))),
+    h("tbody",{},x.map(o=>h("tr",{class:"clic",onclick:()=>faire(()=>detail(o))},h("td",{},h("i",{class:"pastille",style:"background:"+teinte(o)[0]}),h("button",{class:"lien"},o.titre)),h("td",{},combien(o)),h("td",{class:o.bouge?"":"doux"},o.bouge?nb(o.bouge)+" à ranger":"Déjà en place"),h("td",{class:"d"},o.taille)))))));
   vider(c,[...r].map(([n,x])=>h("section",{class:"rayon"+(neuf?" arrive":"")},h("h2",{},n," ",h("span",{class:"nb"},nb(x.length))),h("div",{class:"planche"},x.map(o=>{
-    const k=hache(o.titre);let z=k%TEINTES.length;if(z===av)z=(z+3)%TEINTES.length;av=z;const [f,t]=TEINTES[z],w=Math.round(Math.min(74,30+Math.sqrt(o.n)*4.2)),q=o.titre+", "+s(o.n,o.quoi);
+    const k=hache(o.titre),[f,t]=teinte(o),w=Math.round(Math.min(74,30+Math.sqrt(o.n)*4.2)),q=o.titre+", "+s(o.n,o.quoi);
     return h("button",{class:"tranche",style:`--i:${Math.min(i++,90)}`,title:q,"aria-label":q,onclick:()=>faire(()=>detail(o))},h("span",{style:`background:${f};color:${t};width:${w}px;height:${148+k%37}px`},h("b",{class:w>=42&&o.titre.length>16?"l2"+(w>50?" gros":""):"",style:w>50&&o.titre.length<=16?"font-size:17px":""},o.titre),h("small",{},nb(o.n))))})))))},
 async questions(c){
-  const l=await appel("questions");
-  vider(c,h("div",{class:"pile"},l.map(q=>{
+  const tout=await appel("questions"),une=A.questions==="une",aller=n=>{rang=n;vues.questions(c)};rang=Math.max(0,Math.min(rang,tout.length-1));const l=une?tout.slice(rang,rang+1):tout;
+  vider(c,une&&tout.length>1?h("div",{class:"ligne",style:"margin-bottom:14px"},h("button",{class:"b",disabled:!rang,onclick:()=>aller(rang-1)},"Précédente"),h("span",{class:"doux"},`Question ${nb(rang+1)} sur ${nb(tout.length)}`),h("button",{class:"b",disabled:rang>=tout.length-1,onclick:()=>aller(rang+1)},"Passer à la suivante")):null,h("div",{class:"pile"},l.map(q=>{
     const g="o",o=q.fichiers[0],rep=(...a)=>agir("repondre",q.id,...a),noms=h("ul",{class:"noms"},q.fichiers.slice(0,3).map(f=>h("li",{title:f.avant},f.avant)),q.n>3?h("li",{},`et ${nb(q.n-3)} autres`):null);
     const laisser=h("button",{class:"b nu",onclick:()=>rep("laisser")},"Laisser en place"),saison=o.video&&o.episode?h("button",{class:"b",onclick:()=>changerSaison({question:q.id},q.n)},"Choisir la saison"):null,autre=q.titre?h("button",{class:"b",onclick:()=>choisirTitre("n"+o.i,q.titre,q.n)},"Chercher un autre titre"):null;
     if(q.genre==="titre")return h("article",{class:"carte question"},h("div",{},h("h2",{},`« ${q.titre} », est-ce la même œuvre que…`),h("p",{class:"doux"},s(q.n,"fichier"))),
@@ -226,22 +282,34 @@ async questions(c){
     return h("article",{class:"carte question"},h("div",{},h("h2",{},"Ce rangement est-il bon ?"),h("p",{class:"doux"},q.raison)),h("div",{class:"fichiers"},q.fichiers.slice(0,4).map(f=>ligne(f))),q.n>4?h("p",{class:"doux petit"},`et ${nb(q.n-4)} autres`):null,
       h("div",{class:"ligne"},h("button",{class:"b p",onclick:()=>rep("oui")},"Oui, c'est bon"),o.video&&q.n===1?h("button",{class:"b",onclick:()=>corriger(o.i)},"Corriger"):null,saison,o.video?autre:null,laisser))})))},
 async doublons(c){
-  const l=await appel("doublons");const lire=()=>c.querySelector("input[name=autres]:checked").value;
-  const opt=(v,t,a,k)=>h("label",{},h("input",{type:"radio",name:"autres",value:v,checked:k}),h("span",{},h("b",{},t),h("br"),h("span",{class:"doux petit"},a)));
-  const choisi=c.querySelector("input[name=autres]:checked")?.value||"ecarter";
-  vider(c,h("div",{class:"pile"},h("div",{class:"carte pile"},h("div",{},h("h2",{},"Que faire des versions en trop ?"),h("p",{class:"doux"},"Rien n'est supprimé. La version conseillée est celle qui a plusieurs langues audio, puis la meilleure définition, puis la plus lourde.")),
-    h("div",{class:"choix"},opt("ecarter","Les mettre de côté","Dans un dossier « _Doublons », sur le même disque.",choisi==="ecarter"),opt("etiquette","Garder toutes les versions","Chacune porte son équipe et sa qualité. Utile pour une VF et une VOSTFR.",choisi==="etiquette"),opt("laisser","Les laisser où elles sont","Seule la version choisie est rangée.",choisi==="laisser")),
-    h("div",{},h("button",{class:"b p",onclick:()=>agir("versions",null,null,lire())},`Garder la meilleure version partout (${nb(l.total)})`))),
-    l.groupes.map(g=>h("article",{class:"carte"},h("h3",{},g.titre),h("div",{class:"versions"},g.versions.map((v,i)=>h("div",{class:"version"+(i?"":" top")},h("div",{},i?null:h("p",{class:"sceau"},"Version conseillée"),h("p",{},h("b",{},[v.resolution,v.equipe,v.taille].filter(Boolean).join(", "))),v.voix?h("p",{},"Audio : "+v.voix):null,v.abime?h("p",{class:"abime"},"Fichier vide au début : téléchargement sans doute incomplet."):null,h("p",{class:"petit"},v.nom),h("p",{class:"doux petit"},v.dossier+(v.identique?" (copie identique)":""))),h("div",{},h("button",{class:"b",onclick:()=>agir("versions",g.cle,v.i,lire())},"Garder celle-ci"))))))),
-    l.total>l.groupes.length?h("p",{class:"doux"},`Et ${nb(l.total-l.groupes.length)} autres, affichés au fur et à mesure.`):null))},
+  const l=await appel("doublons"),opt=(v,t,a)=>h("label",{},h("input",{type:"radio",name:"autres",value:v,checked:autres===v,onchange:()=>{autres=v}}),h("span",{},h("b",{},t),h("br"),h("span",{class:"doux petit"},a)));
+  const garder=(g,v,t="Garder celle-ci",k="")=>h("button",{class:"b "+k,onclick:()=>agir("versions",g.cle,v.i,autres)},t),quoi=v=>[v.resolution,v.equipe,v.taille].filter(Boolean).join(", ");
+  const abime=v=>v.abime?h("p",{class:"abime"},"Fichier vide au début : téléchargement sans doute incomplet."):null,ou=v=>v.dossier+(v.identique?" (copie identique)":"");
+  const cote=g=>h("div",{class:"versions"},g.versions.map((v,i)=>h("div",{class:"version"+(i?"":" top")},h("div",{},i?null:h("p",{class:"sceau"},"Version conseillée"),h("p",{},h("b",{},quoi(v))),v.voix?h("p",{},"Audio : "+v.voix):null,abime(v),h("p",{class:"petit"},v.nom),h("p",{class:"doux petit"},ou(v))),h("div",{},garder(g,v)))));
+  const FACONS={
+    cote:()=>l.groupes.map(g=>h("article",{class:"carte"},h("h3",{},g.titre),cote(g))),
+    tableau:()=>h("div",{class:"carte",style:"padding:6px 10px"},h("table",{class:"table"},h("thead",{},h("tr",{},["Qualité","Équipe","Audio","Fichier"].map(t=>h("th",{scope:"col"},t)),h("th",{class:"d",scope:"col"},"Taille"),h("th",{"aria-label":"Choix"}))),
+      l.groupes.map(g=>h("tbody",{},h("tr",{class:"groupe"},h("td",{colspan:6},g.titre)),g.versions.map((v,i)=>h("tr",{class:i?"":"top"},h("td",{},v.resolution||"",i?null:h("span",{class:"sceau"},h("br"),"Conseillée")),h("td",{},v.equipe||""),h("td",{},v.voix||""),h("td",{class:"petit"},v.nom,h("br"),h("span",{class:"doux"},ou(v)),abime(v)),h("td",{class:"d"},v.taille),h("td",{class:"d"},garder(g,v)))))))),
+    resume:()=>l.groupes.map(g=>{const v=g.versions[0],n=g.versions.length-1,z=h("div",{hidden:true},cote(g)),b=h("button",{class:"b nu",onclick:()=>{z.hidden=!z.hidden;b.textContent=z.hidden?"Comparer":"Replier"}},"Comparer");
+      return h("article",{class:"carte court"},h("div",{class:"ligne"},h("div",{class:"pousse"},h("h3",{},g.titre),h("p",{class:"petit"},h("span",{class:"sceau"},"Conseillée : "),quoi(v)+(v.voix?", audio "+v.voix:"")+`. ${s(n,"autre version","autres versions")}.`),abime(v)),b,garder(g,v,"Garder la conseillée")),z)})};
+  const SUITE={ecarter:"mise de côté",etiquette:"gardée aussi",laisser:"laissée en place"},PLURIEL={ecarter:"mises de côté",etiquette:"gardées aussi",laisser:"laissées en place"};
+  vider(c,h("div",{class:"pile"},
+    l.total?h("div",{class:"carte pile"},h("div",{},h("h2",{},"Que faire des versions en trop ?"),h("p",{class:"doux"},"Rien n'est supprimé. La version conseillée est celle qui a plusieurs langues audio, puis la meilleure définition, puis la plus lourde.")),
+      h("div",{class:"choix"},opt("ecarter","Les mettre de côté","Dans un dossier « _Doublons », sur le même disque."),opt("etiquette","Garder toutes les versions","Chacune porte son équipe et sa qualité. Utile pour une VF et une VOSTFR."),opt("laisser","Les laisser où elles sont","Seule la version choisie est rangée.")),
+      h("div",{},h("button",{class:"b p",onclick:()=>agir("versions",null,null,autres)},`Garder la meilleure version partout (${nb(l.total)})`)))
+     :h("div",{class:"carte"},h("h2",{},l.faits.length?"Tous les doublons ont une réponse.":"Plus aucun doublon à départager."),l.faits.length?h("p",{class:"doux"},"Vous pouvez encore changer d'avis ci-dessous, tant que rien n'est rangé."):null),
+    l.total?FACONS[A.doublons]():null,
+    l.total>l.groupes.length?h("p",{class:"doux"},`Et ${nb(l.total-l.groupes.length)} autres, affichés au fur et à mesure.`):null,
+    l.faits.length?h("details",{open:!l.total},h("summary",{},h("span",{class:"pousse"},"Choix déjà faits"),h("span",{class:"nb"},nb(R.choisis))),h("div",{class:"fichiers"},l.faits.map(f=>h("div",{class:"fichier"},h("span"),h("div",{},h("div",{class:"ap"},f.titre),h("div",{class:"av"},"Gardé : "+f.garde+(f.n?`. ${s(f.n,"autre version","autres versions")} ${(f.n>1?PLURIEL:SUITE)[f.autres]||""}.`:""))),h("button",{class:"b",onclick:()=>agir("reprendre_choix",f.cle)},"Changer"))),R.choisis>l.faits.length?h("p",{class:"doux petit"},`et ${nb(R.choisis-l.faits.length)} autres`):null)):null))},
 async laisses(c){
+  if(A.laisses==="liste"&&R.laisses){const z=h("div");vider(c,h("div",{class:"carte"},z));return remplir(z,d=>appel("laisses","",d),{coches:true})}
   const l=await appel("laisses");
   vider(c,l.length?l.map(r=>{const z=h("div");let lu=false;
     return h("details",{ontoggle:e=>{if(e.target.open&&!lu){lu=true;faire(()=>remplir(z,d=>appel("laisses",r.raison,d)))}}},h("summary",{},h("span",{class:"pousse"},r.raison),r.type?h("button",{class:"b",onclick:e=>{e.preventDefault();faire(async()=>{await appel("ajouter_type",r.type).then(maj)})}},"Les classer aussi"):null,h("span",{class:"nb"},nb(r.n))),z)}):h("div",{class:"vide"},h("h2",{},"Tout a été pris en compte.")))}
 };
 function ligne(f,{coche,action}={}){return h("div",{class:"fichier"},coche||h("span"),h("div",{},f.apres&&f.apres!==f.avant?[h("div",{class:"ap"},f.apres),h("div",{class:"av"},f.avant)]:h("div",{},f.avant),f.note?h("div",{class:"no"},f.note):null),action||h("span",{class:"doux petit"},f.taille))}
 async function remplir(z,lire,options={}){
-  const l=h("div",{class:"fichiers"}),choix=new Set,barre=h("div",{class:"ligne",style:"padding:10px 0 4px"}),b=h("button",{class:"b",disabled:true,onclick:()=>regle(null,[...choix])},"Toujours ranger ce genre de fichier");
+  const l=h("div",{class:"fichiers"+(options.coches?" coches":"")}),choix=new Set,barre=h("div",{class:"ligne",style:"padding:10px 0 4px"}),b=h("button",{class:"b",disabled:true,onclick:()=>regle(null,[...choix])},"Toujours ranger ce genre de fichier");
   let n=0,autres=false,dernier=null;const plus=h("button",{class:"b",onclick:()=>faire(suite)},"Voir la suite");
   async function suite(){const r=await lire(n);n+=r.lignes.length;
     l.append(...r.lignes.flatMap(f=>{const a=f.role==="autre";autres||=a;const k=f.apres.lastIndexOf("\\"),dos=f.apres.slice(0,k),tete=options.dossiers&&dos!==dernier?[h("div",{class:"ligne tete-d"},h("h3",{class:"pousse"},dos||"À la racine"),f.video&&f.episode?h("button",{class:"b nu petit",onclick:()=>{options.fermer?.();changerSaison({groupe:options.groupe,dossier:dos},0)}},"Changer la saison"):null)]:[];dernier=dos;if(options.dossiers&&f.apres!==f.avant)f={...f,apres:f.apres.slice(k+1)};return [...tete,ligne(f,{coche:a?h("input",{type:"checkbox","aria-label":"Prendre "+f.avant+" comme exemple",onchange:e=>{e.target.checked?choix.add(f.i):choix.delete(f.i);b.disabled=!choix.size}}):null,action:options.corriger&&f.video?h("button",{class:"b",onclick:()=>{options.fermer?.();corriger(f.i)}},"Corriger"):null})]}));
