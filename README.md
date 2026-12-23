@@ -13,7 +13,7 @@ Range et renomme les fichiers d'un ou de plusieurs disques, avec une petite IA q
 - Il faut Windows 10 ou 11, en 64 bits. Tout le reste est dans le dossier, sauf WebView2, le composant de Microsoft qui affiche la fenêtre.
 - WebView2 est déjà dans Windows 11 et dans presque tous les Windows 10. **S'il manque, Trieur l'installe tout seul** à la première ouverture : il télécharge l'installateur sur le site de Microsoft, vérifie sa signature et le lance. Il faut Internet cette fois-là, et quelques minutes.
 - La première ouverture peut prendre jusqu'à une minute : l'antivirus examine un programme qu'il ne connaît pas. Ensuite, deux à trois secondes.
-- Le programme n'est pas signé. Windows peut afficher « Windows a protégé votre ordinateur » : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
+- Le programme n'est pas signé. Windows peut afficher « Windows a protégé votre ordinateur » : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Pour la même raison, un antivirus peut le bloquer par erreur.
 
 ## Utiliser
 
